@@ -1,6 +1,7 @@
 {
   "domain": "elkron_it500web",
   "name": "Elkron MP500 (IT500WEB)",
+  "categories": ["security_safety.alarm_systems"],
   "codeowners": ["@giorgioparri"],
   "config_flow": true,
   "documentation": "https://github.com/giorgioparri/ha-elkron-it500web",

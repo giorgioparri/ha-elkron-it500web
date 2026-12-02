@@ -1,0 +1,112 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to the IT500WEB module",
+        "description": "Use the credentials of the module's web page (the user, not the panel codes). Close the web page and the app first: the module accepts one session at a time.",
+        "data": {
+          "host": "Host",
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "host": "IP address or name of the IT500WEB module.",
+          "username": "Web page username.",
+          "password": "Web page password. Only its hash is stored."
+        }
+      },
+      "input_names": {
+        "title": "Input names",
+        "description": "Each field is labelled with the input number and the name stored in the panel. Change the names as you want them in Home Assistant."
+      },
+      "input_types": {
+        "title": "Input types",
+        "description": "Choose what each input is. The type sets the icon and the state wording (open/closed, detected/clear)."
+      },
+      "sectors": {
+        "title": "Sector names",
+        "description": "Each field is labelled with the sector number and the name stored in the panel."
+      },
+      "reauth_confirm": {
+        "title": "Update the password",
+        "description": "The module refused the stored credentials for user {username}. Enter the current web page password.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the module.",
+      "invalid_auth": "Username or password refused.",
+      "panel_busy": "The module is in use by the web page, the app or Hi-Connect. Close them and try again.",
+      "unknown": "Unexpected answer from the module."
+    },
+    "abort": {
+      "already_configured": "This module is already configured.",
+      "reauth_successful": "Password updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "description": "Reading interval, and whether to read the panel structure again (after the installer changed inputs or sectors). The next pages show names and types.",
+        "data": {
+          "scan_interval": "Reading interval",
+          "reread_structure": "Read the structure from the panel again"
+        },
+        "data_description": {
+          "scan_interval": "Each reading opens a session of about 0.1 s; the module is free in between.",
+          "reread_structure": "Needs the module to be free."
+        }
+      },
+      "input_names": {
+        "title": "Input names",
+        "description": "Each field is labelled with the input number and the name stored in the panel. Change the names as you want them in Home Assistant."
+      },
+      "input_types": {
+        "title": "Input types",
+        "description": "Choose what each input is. The type sets the icon and the state wording (open/closed, detected/clear)."
+      },
+      "sectors": {
+        "title": "Sector names",
+        "description": "Each field is labelled with the sector number and the name stored in the panel."
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the module.",
+      "invalid_auth": "Username or password refused.",
+      "panel_busy": "The module is in use by the web page, the app or Hi-Connect. Close them and try again.",
+      "unknown": "Unexpected answer from the module."
+    }
+  },
+  "selector": {
+    "input_type": {
+      "options": {
+        "opening": "Generic opening",
+        "door": "Door",
+        "window": "Window",
+        "garage_door": "Garage door",
+        "motion": "Motion detector"
+      }
+    }
+  },
+  "entity": {
+    "alarm_control_panel": {
+      "panel": {
+        "name": "Panel"
+      }
+    },
+    "binary_sensor": {
+      "alarm_memory": {
+        "name": "Alarm memory"
+      },
+      "fault": {
+        "name": "Fault"
+      },
+      "session_busy": {
+        "name": "Session busy"
+      }
+    }
+  }
+}

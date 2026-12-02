@@ -1,0 +1,112 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connessione al modulo IT500WEB",
+        "description": "Usa le credenziali della pagina web del modulo (l'utente, non i codici della centrale). Prima chiudi la pagina web e l'app: il modulo accetta una sola sessione alla volta.",
+        "data": {
+          "host": "Host",
+          "username": "Nome utente",
+          "password": "Password"
+        },
+        "data_description": {
+          "host": "Indirizzo IP o nome del modulo IT500WEB.",
+          "username": "Nome utente della pagina web.",
+          "password": "Password della pagina web. Viene salvato solo il suo hash."
+        }
+      },
+      "input_names": {
+        "title": "Nomi degli ingressi",
+        "description": "Ogni campo riporta il numero dell'ingresso e il nome memorizzato nella centrale. Modifica i nomi come li vuoi in Home Assistant."
+      },
+      "input_types": {
+        "title": "Tipi degli ingressi",
+        "description": "Scegli cos'è ogni ingresso. Il tipo decide l'icona e le parole dello stato (aperto/chiuso, rilevato/libero)."
+      },
+      "sectors": {
+        "title": "Nomi dei settori",
+        "description": "Ogni campo riporta il numero del settore e il nome memorizzato nella centrale."
+      },
+      "reauth_confirm": {
+        "title": "Aggiorna la password",
+        "description": "Il modulo ha rifiutato le credenziali salvate per l'utente {username}. Inserisci la password attuale della pagina web.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossibile raggiungere il modulo.",
+      "invalid_auth": "Nome utente o password rifiutati.",
+      "panel_busy": "Il modulo è in uso dalla pagina web, dall'app o da Hi-Connect. Chiudili e riprova.",
+      "unknown": "Risposta inattesa dal modulo."
+    },
+    "abort": {
+      "already_configured": "Questo modulo è già configurato.",
+      "reauth_successful": "Password aggiornata."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opzioni",
+        "description": "Intervallo di lettura e se rileggere la struttura dalla centrale (dopo che l'installatore ha cambiato ingressi o settori). Le pagine successive mostrano nomi e tipi.",
+        "data": {
+          "scan_interval": "Intervallo di lettura",
+          "reread_structure": "Rileggi la struttura dalla centrale"
+        },
+        "data_description": {
+          "scan_interval": "Ogni lettura apre una sessione di circa 0,1 s; tra una lettura e l'altra il modulo è libero.",
+          "reread_structure": "Richiede che il modulo sia libero."
+        }
+      },
+      "input_names": {
+        "title": "Nomi degli ingressi",
+        "description": "Ogni campo riporta il numero dell'ingresso e il nome memorizzato nella centrale. Modifica i nomi come li vuoi in Home Assistant."
+      },
+      "input_types": {
+        "title": "Tipi degli ingressi",
+        "description": "Scegli cos'è ogni ingresso. Il tipo decide l'icona e le parole dello stato (aperto/chiuso, rilevato/libero)."
+      },
+      "sectors": {
+        "title": "Nomi dei settori",
+        "description": "Ogni campo riporta il numero del settore e il nome memorizzato nella centrale."
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossibile raggiungere il modulo.",
+      "invalid_auth": "Nome utente o password rifiutati.",
+      "panel_busy": "Il modulo è in uso dalla pagina web, dall'app o da Hi-Connect. Chiudili e riprova.",
+      "unknown": "Risposta inattesa dal modulo."
+    }
+  },
+  "selector": {
+    "input_type": {
+      "options": {
+        "opening": "Apertura generica",
+        "door": "Porta",
+        "window": "Finestra",
+        "garage_door": "Porta del garage",
+        "motion": "Rilevatore di movimento"
+      }
+    }
+  },
+  "entity": {
+    "alarm_control_panel": {
+      "panel": {
+        "name": "Centrale"
+      }
+    },
+    "binary_sensor": {
+      "alarm_memory": {
+        "name": "Memoria allarme"
+      },
+      "fault": {
+        "name": "Anomalia"
+      },
+      "session_busy": {
+        "name": "Sessione occupata"
+      }
+    }
+  }
+}
