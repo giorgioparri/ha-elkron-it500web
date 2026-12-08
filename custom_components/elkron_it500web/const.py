@@ -16,9 +16,24 @@ CONF_INPUTS = "inputs"  # {"<number>": {"name": str, "type": str}}
 CONF_SECTORS = "sectors"  # {"<number>": {"name": str}}
 CONF_REREAD = "reread_structure"
 
-DEFAULT_SCAN_INTERVAL = 5
-MIN_SCAN_INTERVAL = 2
-MAX_SCAN_INTERVAL = 60
+# How Home Assistant reads the module.
+CONF_MODE = "mode"
+MODE_POLLING = "polling"  # short session every scan interval; app and web usable
+MODE_PERSISTENT = "persistent"  # session always open: live states, app and web locked out
+MODES = [MODE_POLLING, MODE_PERSISTENT]
+DEFAULT_MODE = MODE_POLLING
+
+# Polling mode (seconds). Each reading holds the module for about one second,
+# up to READY_TIMEOUT in api.py (4 s) when the module is slow to answer.
+DEFAULT_SCAN_INTERVAL = 30
+MIN_SCAN_INTERVAL = 10
+MAX_SCAN_INTERVAL = 300
+
+# Persistent mode.
+PERSISTENT_INTERVAL = timedelta(seconds=1)  # reads inside the open session
+KEEP_ALIVE_EVERY = timedelta(seconds=60)  # the module drops idle sessions after 120 s
+RECONNECT_EVERY = timedelta(seconds=10)  # while someone else holds the module
+RELEASE_FOR = timedelta(minutes=5)  # "Release the module" switch
 
 # A panel kept busy by the web page or the app longer than this makes the
 # entities unavailable instead of showing old states as current.

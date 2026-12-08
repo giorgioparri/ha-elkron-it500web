@@ -15,6 +15,26 @@
           "password": "Password della pagina web. Viene salvato solo il suo hash."
         }
       },
+      "mode": {
+        "title": "Modalità di lettura",
+        "description": "Il modulo accetta una sola sessione alla volta, condivisa con l'app e con la pagina web.",
+        "data": {
+          "mode": "Modalità"
+        },
+        "data_description": {
+          "mode": "Il polling lascia usabile l'app; la sessione persistente mostra i cambiamenti entro un secondo ma tiene fuori l'app e la pagina web (un interruttore libera il modulo per qualche minuto)."
+        }
+      },
+      "polling": {
+        "title": "Intervallo di polling",
+        "description": "Ogni lettura occupa il modulo da uno a pochi secondi, finché il modulo ha gli stati aggiornati; tra una lettura e l'altra è libero.",
+        "data": {
+          "scan_interval": "Intervallo di lettura"
+        },
+        "data_description": {
+          "scan_interval": "Da 10 a 300 secondi."
+        }
+      },
       "input_names": {
         "title": "Nomi degli ingressi",
         "description": "Ogni campo riporta il numero dell'ingresso e il nome memorizzato nella centrale. Modifica i nomi come li vuoi in Home Assistant."
@@ -50,14 +70,24 @@
     "step": {
       "init": {
         "title": "Opzioni",
-        "description": "Intervallo di lettura e se rileggere la struttura dalla centrale (dopo che l'installatore ha cambiato ingressi o settori). Le pagine successive mostrano nomi e tipi.",
+        "description": "Modalità di lettura e se rileggere la struttura dalla centrale (dopo che l'installatore ha cambiato ingressi o settori). Le pagine successive mostrano l'intervallo (solo polling), i nomi e i tipi.",
         "data": {
-          "scan_interval": "Intervallo di lettura",
+          "mode": "Modalità",
           "reread_structure": "Rileggi la struttura dalla centrale"
         },
         "data_description": {
-          "scan_interval": "Ogni lettura apre una sessione di circa 0,1 s; tra una lettura e l'altra il modulo è libero.",
-          "reread_structure": "Richiede che il modulo sia libero."
+          "mode": "Il polling lascia usabile l'app; la sessione persistente mostra i cambiamenti entro un secondo ma tiene fuori l'app e la pagina web.",
+          "reread_structure": "In modalità polling il modulo deve essere libero."
+        }
+      },
+      "polling": {
+        "title": "Intervallo di polling",
+        "description": "Ogni lettura occupa il modulo da uno a pochi secondi, finché il modulo ha gli stati aggiornati; tra una lettura e l'altra è libero.",
+        "data": {
+          "scan_interval": "Intervallo di lettura"
+        },
+        "data_description": {
+          "scan_interval": "Da 10 a 300 secondi."
         }
       },
       "input_names": {
@@ -89,6 +119,12 @@
         "garage_door": "Porta del garage",
         "motion": "Rilevatore di movimento"
       }
+    },
+    "mode": {
+      "options": {
+        "polling": "Polling (app usabile)",
+        "persistent": "Sessione persistente (in tempo reale, app bloccata)"
+      }
     }
   },
   "entity": {
@@ -106,6 +142,11 @@
       },
       "session_busy": {
         "name": "Sessione occupata"
+      }
+    },
+    "switch": {
+      "release": {
+        "name": "Libera il modulo"
       }
     }
   }

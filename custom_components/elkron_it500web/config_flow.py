@@ -1,7 +1,8 @@
 """Config and options flow.
 
-Connection first, then one page with a name per input, one with a type per
-input, and one with a name per sector. Every field is prefilled with what the
+Connection first, then the reading mode (polling, with its interval, or a
+persistent session), then one page with a name per input, one with a type
+per input, and one with a name per sector. Every field is prefilled with what the
 panel returns: nothing is guessed from the panel's names. The option pages are
 the same, so names and types can be changed later.
 
@@ -48,16 +49,20 @@ from .api import (
 from .const import (
     CONF_FIRMWARE,
     CONF_INPUTS,
+    CONF_MODE,
     CONF_MODEL,
     CONF_PASSWORD_HASH,
     CONF_REREAD,
     CONF_SECTORS,
     DEFAULT_INPUT_TYPE,
+    DEFAULT_MODE,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     INPUT_TYPES,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    MODE_POLLING,
+    MODES,
 )
 from .model import PlantStructure
 
@@ -65,6 +70,18 @@ PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWO
 TYPE_SELECTOR = SelectSelector(
     SelectSelectorConfig(
         options=INPUT_TYPES, translation_key="input_type", mode=SelectSelectorMode.DROPDOWN
+    )
+)
+MODE_SELECTOR = SelectSelector(
+    SelectSelectorConfig(options=MODES, translation_key="mode", mode=SelectSelectorMode.LIST)
+)
+INTERVAL_SELECTOR = NumberSelector(
+    NumberSelectorConfig(
+        min=MIN_SCAN_INTERVAL,
+        max=MAX_SCAN_INTERVAL,
+        step=1,
+        unit_of_measurement="s",
+        mode=NumberSelectorMode.BOX,
     )
 )
 
@@ -95,15 +112,33 @@ def _error_key(err: Exception) -> str:
     return "unknown"
 
 
-class _NamingSteps:
-    """Input names, input types and sector names: shared by both flows."""
+class _SharedSteps:
+    """Polling interval, input names, input types and sector names: both flows."""
 
     _structure: PlantStructure
     _inputs: dict[str, dict[str, str]]
     _sectors: dict[str, dict[str, str]]
+    _mode: str
+    _scan_interval: int
 
     async def _async_finish(self) -> ConfigFlowResult:
         raise NotImplementedError
+
+    async def _async_after_mode(self) -> ConfigFlowResult:
+        if self._mode == MODE_POLLING:
+            return await self.async_step_polling()
+        return await self.async_step_input_names()
+
+    async def async_step_polling(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            self._scan_interval = int(user_input[CONF_SCAN_INTERVAL])
+            return await self.async_step_input_names()
+        schema = vol.Schema(
+            {vol.Required(CONF_SCAN_INTERVAL, default=self._scan_interval): INTERVAL_SELECTOR}
+        )
+        return self.async_show_form(step_id="polling", data_schema=schema)
 
     async def async_step_input_names(
         self, user_input: dict[str, Any] | None = None
@@ -154,7 +189,7 @@ class _NamingSteps:
         return self.async_show_form(step_id="sectors", data_schema=vol.Schema(schema))
 
 
-class ElkronConfigFlow(_NamingSteps, ConfigFlow, domain=DOMAIN):
+class ElkronConfigFlow(_SharedSteps, ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     def __init__(self) -> None:
@@ -162,6 +197,8 @@ class ElkronConfigFlow(_NamingSteps, ConfigFlow, domain=DOMAIN):
         self._title = ""
         self._inputs = {}
         self._sectors = {}
+        self._mode = DEFAULT_MODE
+        self._scan_interval = DEFAULT_SCAN_INTERVAL
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -185,7 +222,7 @@ class ElkronConfigFlow(_NamingSteps, ConfigFlow, domain=DOMAIN):
                     CONF_MODEL: identity.model,
                     CONF_FIRMWARE: identity.firmware,
                 }
-                return await self.async_step_input_names()
+                return await self.async_step_mode()
         schema = vol.Schema(
             {
                 vol.Required(CONF_HOST): str,
@@ -199,12 +236,20 @@ class ElkronConfigFlow(_NamingSteps, ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_mode(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._mode = user_input[CONF_MODE]
+            return await self._async_after_mode()
+        schema = vol.Schema({vol.Required(CONF_MODE, default=self._mode): MODE_SELECTOR})
+        return self.async_show_form(step_id="mode", data_schema=schema)
+
     async def _async_finish(self) -> ConfigFlowResult:
         return self.async_create_entry(
             title=self._title,
             data=self._data,
             options={
-                CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
+                CONF_MODE: self._mode,
+                CONF_SCAN_INTERVAL: self._scan_interval,
                 CONF_INPUTS: self._inputs,
                 CONF_SECTORS: self._sectors,
             },
@@ -241,44 +286,50 @@ class ElkronConfigFlow(_NamingSteps, ConfigFlow, domain=DOMAIN):
         return ElkronOptionsFlow()
 
 
-class ElkronOptionsFlow(_NamingSteps, OptionsFlow):
+class ElkronOptionsFlow(_SharedSteps, OptionsFlow):
     def __init__(self) -> None:
+        self._mode = DEFAULT_MODE
         self._scan_interval = DEFAULT_SCAN_INTERVAL
+
+    async def _async_read_structure(self) -> PlantStructure:
+        entry = self.config_entry
+        coordinator = getattr(entry, "runtime_data", None)
+        if coordinator is not None:
+            # Same client as the coordinator: works inside a persistent session too.
+            return await coordinator.client.read_structure()
+        _, structure = await _read_panel(
+            entry.data[CONF_HOST], entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD_HASH]
+        )
+        return structure
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self.config_entry
         errors: dict[str, str] = {}
+        current_mode = entry.options.get(CONF_MODE, DEFAULT_MODE)
         if user_input is not None:
-            self._scan_interval = int(user_input[CONF_SCAN_INTERVAL])
+            self._mode = user_input[CONF_MODE]
+            self._scan_interval = min(
+                max(
+                    int(entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)),
+                    MIN_SCAN_INTERVAL,
+                ),
+                MAX_SCAN_INTERVAL,
+            )
             self._inputs = {k: dict(v) for k, v in entry.options.get(CONF_INPUTS, {}).items()}
             self._sectors = {k: dict(v) for k, v in entry.options.get(CONF_SECTORS, {}).items()}
-            if user_input.get(CONF_REREAD):
+            coordinator = getattr(entry, "runtime_data", None)
+            if user_input.get(CONF_REREAD) or coordinator is None:
                 try:
-                    _, self._structure = await _read_panel(
-                        entry.data[CONF_HOST],
-                        entry.data[CONF_USERNAME],
-                        entry.data[CONF_PASSWORD_HASH],
-                    )
+                    self._structure = await self._async_read_structure()
                 except It500WebError as err:
                     errors["base"] = _error_key(err)
             else:
-                self._structure = entry.runtime_data.structure
+                self._structure = coordinator.structure
             if not errors:
-                return await self.async_step_input_names()
+                return await self._async_after_mode()
         schema = vol.Schema(
             {
-                vol.Required(
-                    CONF_SCAN_INTERVAL,
-                    default=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                ): NumberSelector(
-                    NumberSelectorConfig(
-                        min=MIN_SCAN_INTERVAL,
-                        max=MAX_SCAN_INTERVAL,
-                        step=1,
-                        unit_of_measurement="s",
-                        mode=NumberSelectorMode.BOX,
-                    )
-                ),
+                vol.Required(CONF_MODE, default=current_mode): MODE_SELECTOR,
                 vol.Optional(CONF_REREAD, default=False): bool,
             }
         )
@@ -287,6 +338,7 @@ class ElkronOptionsFlow(_NamingSteps, OptionsFlow):
     async def _async_finish(self) -> ConfigFlowResult:
         return self.async_create_entry(
             data={
+                CONF_MODE: self._mode,
                 CONF_SCAN_INTERVAL: self._scan_interval,
                 CONF_INPUTS: self._inputs,
                 CONF_SECTORS: self._sectors,

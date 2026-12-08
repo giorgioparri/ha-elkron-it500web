@@ -1,9 +1,20 @@
 """HTTP client for the IT500WEB web API.
 
-No Home Assistant imports. Every reading is one short session:
-cookie-less /sys/info.cgi (free? TRACKID) -> login -> reads -> logout.
+No Home Assistant imports. Two ways to read:
+
+- short sessions: cookie-less /sys/info.cgi (free? TRACKID) -> login ->
+  wait until ready -> reads -> logout. The module is free in between;
+- an open session: login once, wait until ready, then read as often as
+  needed, with /user/refresh.cgi to keep it alive. The web page and the app
+  stay locked out until close_session().
+
 The module serves one session at a time, shared with the web page and the
-app, so the session is always released, even after an error.
+app, so a short session is always released, even after an error. The
+module refreshes the states from the panel only while a session is open:
+right after the login detailedstates.cgi answers NAK and globalstates.cgi
+returns the snapshot of the previous session. So after SETTLE_DELAY the
+client reads detailedstates.cgi, retrying on NAK until READY_TIMEOUT from
+the login, and reads globalstates.cgi only once detailedstates.cgi answered.
 
 The aiohttp session passed in must not keep cookies (DummyCookieJar): the
 TRACKID cookie is handled here, explicitly.
@@ -23,6 +34,15 @@ import aiohttp
 from .model import EmptyStatesError, PanelState, PlantStructure, parse_states, parse_structure
 
 FORM = "application/x-www-form-urlencoded; charset=UTF-8"
+DETAILED = "/spweco/detailedstates.cgi"
+
+# Seconds between the login and the first read. Measured on a cold module:
+# 0.5 s still stale, 0.6 s fresh; other sessions saw NAK for up to ~2 s.
+SETTLE_DELAY = 0.8
+# Seconds from the login after which a NAK from detailedstates.cgi is an error.
+READY_TIMEOUT = 4.0
+# Seconds between two reads of detailedstates.cgi while it answers NAK.
+RETRY_EVERY = 0.5
 
 
 class It500WebError(Exception):
@@ -38,7 +58,18 @@ class InvalidAuth(It500WebError):
 
 
 class PanelBusy(It500WebError):
-    """Someone else (web page, app, Hi-Connect) holds the only session."""
+    """Someone else (web page, app, Hi-Connect) holds the only session.
+
+    Also raised on HTTP 503, which the module answers while it restarts.
+    """
+
+
+class NotReady(It500WebError):
+    """detailedstates.cgi kept answering NAK until READY_TIMEOUT."""
+
+
+class SessionLost(It500WebError):
+    """The module answered 404: the session expired or was dropped."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,13 +94,27 @@ class It500WebClient:
         user: str,
         password_hash: str,
         timeout: float = 10.0,
+        settle: float = SETTLE_DELAY,
+        ready_timeout: float = READY_TIMEOUT,
     ) -> None:
         self._session = session
         self._base = f"http://{host}"
         self._user = user
         self._password_hash = password_hash
         self._timeout = aiohttp.ClientTimeout(total=timeout)
+        self._settle = settle
+        self._ready_timeout = ready_timeout
+        self._login_at = 0.0
         self._cookie: str | None = None
+        self._open = False
+        # One request sequence at a time: a second login would find the
+        # module busy with our own session.
+        self._lock = asyncio.Lock()
+
+    @property
+    def connected(self) -> bool:
+        """True while an open session (open_session) is held."""
+        return self._open
 
     async def _request(
         self, method: str, path: str, body: dict | None = None, *, cookie: bool = True
@@ -93,7 +138,9 @@ class It500WebClient:
         if "TRACKID=" in set_cookie:
             self._cookie = set_cookie.split("TRACKID=", 1)[1].split(";", 1)[0]
         if status == 404:
-            raise It500WebError(f"{path}: 404, session not valid")
+            raise SessionLost(f"{path}: 404, session not valid")
+        if status == 503:
+            raise PanelBusy(f"{path}: HTTP 503, module restarting")
         if status != 200:
             raise It500WebError(f"{path}: HTTP {status}")
         try:
@@ -110,8 +157,7 @@ class It500WebClient:
     async def is_busy(self) -> bool:
         return (await self._info()).get("sesstate", -1) != -1
 
-    @asynccontextmanager
-    async def _logged_in(self) -> AsyncIterator[None]:
+    async def _login(self) -> None:
         info = await self._info()
         if info.get("sesstate", -1) != -1:
             raise PanelBusy(f"session in use (sesstate {info.get('sesstate')})")
@@ -125,18 +171,51 @@ class It500WebClient:
             if await self.is_busy():
                 raise PanelBusy("session taken during login")
             raise InvalidAuth("web user or password refused")
-        try:
-            yield
-        finally:
-            # Best effort: the module drops the session after 120 s anyway.
-            with suppress(It500WebError):
-                await asyncio.shield(self._request("POST", "/user/logout.cgi", {}))
+        self._login_at = asyncio.get_running_loop().time()
+
+    async def _logout(self) -> None:
+        # Best effort: the module drops the session after 120 s anyway.
+        # RuntimeError: the aiohttp session is already closed.
+        with suppress(It500WebError, RuntimeError):
+            await asyncio.shield(self._request("POST", "/user/logout.cgi", {}))
+
+    @asynccontextmanager
+    async def _logged_in(self) -> AsyncIterator[None]:
+        """A short session, or the open one if held (then nothing to log out)."""
+        async with self._lock:
+            if self._open:
+                try:
+                    yield
+                except SessionLost:
+                    self._open = False
+                    raise
+                return
+            await self._login()
+            try:
+                yield
+            finally:
+                await self._logout()
 
     async def _get_data(self, path: str) -> dict | None:
         payload = await self._request("GET", path)
         if payload.get("result") != "ACK":
             raise It500WebError(f"{path}: {payload.get('result')}")
         return payload.get("data")
+
+    async def _wait_ready(self) -> dict | None:
+        """After the login: wait until detailedstates.cgi stops answering NAK.
+
+        Returns the "data" of its first ACK, so the caller need not ask again.
+        """
+        await asyncio.sleep(self._settle)
+        loop = asyncio.get_running_loop()
+        while True:
+            payload = await self._request("GET", DETAILED)
+            if payload.get("result") == "ACK":
+                return payload.get("data")
+            if loop.time() - self._login_at >= self._ready_timeout:
+                raise NotReady(f"{DETAILED}: {payload.get('result')} after {self._ready_timeout} s")
+            await asyncio.sleep(RETRY_EVERY)
 
     async def read_structure(self) -> PlantStructure:
         async with self._logged_in():
@@ -153,16 +232,69 @@ class It500WebClient:
             backend=str(info.get("backend", "")),
         )
 
+    async def _read_states(self, structure: PlantStructure, detailed: dict | None) -> PanelState:
+        """Complete a read from the "data" of detailedstates.cgi, already fetched.
+
+        detailedstates.cgi comes first: once it answers, globalstates.cgi is fresh.
+        """
+        if not detailed:
+            # Seen after a Hi-Connect session: reading the structure
+            # makes the module prepare the detailed states again.
+            await self._get_data("/spweco/plantstructure.cgi")
+            detailed = await self._get_data(DETAILED)
+        global_data = await self._get_data("/spweco/globalstates.cgi") or {}
+        return parse_states(global_data, detailed, structure)
+
+    async def _read_open(self, structure: PlantStructure) -> PanelState:
+        """Read from a session that is already fresh."""
+        return await self._read_states(structure, await self._get_data(DETAILED))
+
     async def read_states(self, structure: PlantStructure) -> PanelState:
+        """One short session: login, wait for fresh states, read, logout."""
         async with self._logged_in():
-            global_data = await self._get_data("/spweco/globalstates.cgi") or {}
-            detailed = await self._get_data("/spweco/detailedstates.cgi")
-            if not detailed:
-                # Seen after a Hi-Connect session: reading the structure
-                # makes the module prepare the detailed states again.
-                await self._get_data("/spweco/plantstructure.cgi")
-                detailed = await self._get_data("/spweco/detailedstates.cgi")
-            return parse_states(global_data, detailed, structure)
+            if self._open:
+                return await self._read_open(structure)
+            return await self._read_states(structure, await self._wait_ready())
+
+    async def open_session(self) -> None:
+        """Log in and keep the session; returns once the states are fresh."""
+        async with self._lock:
+            if self._open:
+                return
+            await self._login()
+            self._open = True
+            try:
+                await self._wait_ready()
+            except BaseException:
+                self._open = False
+                await self._logout()
+                raise
+
+    async def _in_open_session(self, call):
+        if not self._open:
+            raise SessionLost("no open session")
+        try:
+            return await call()
+        except SessionLost:
+            self._open = False
+            raise
+
+    async def read_open_states(self, structure: PlantStructure) -> PanelState:
+        async with self._lock:
+            return await self._in_open_session(lambda: self._read_open(structure))
+
+    async def keep_alive(self) -> None:
+        """Reset the module's 120 s idle timer of the open session."""
+        async with self._lock:
+            await self._in_open_session(lambda: self._get_data("/user/refresh.cgi"))
+
+    async def close_session(self) -> None:
+        """Release the open session, if any. Safe to call at any time."""
+        async with self._lock:
+            if not self._open:
+                return
+            self._open = False
+            await self._logout()
 
 
 __all__ = [
@@ -172,6 +304,11 @@ __all__ = [
     "InvalidAuth",
     "It500WebClient",
     "It500WebError",
+    "NotReady",
     "PanelBusy",
+    "READY_TIMEOUT",
+    "RETRY_EVERY",
+    "SETTLE_DELAY",
+    "SessionLost",
     "hash_password",
 ]

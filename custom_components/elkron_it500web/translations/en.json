@@ -15,6 +15,26 @@
           "password": "Web page password. Only its hash is stored."
         }
       },
+      "mode": {
+        "title": "Reading mode",
+        "description": "The module accepts one session at a time, shared with the app and the web page.",
+        "data": {
+          "mode": "Mode"
+        },
+        "data_description": {
+          "mode": "Polling leaves the app usable; persistent shows changes within a second but keeps the app and the web page locked out (a switch frees the module for a few minutes)."
+        }
+      },
+      "polling": {
+        "title": "Polling interval",
+        "description": "Each reading holds the module for one to a few seconds, until the module has fresh states; it is free in between.",
+        "data": {
+          "scan_interval": "Reading interval"
+        },
+        "data_description": {
+          "scan_interval": "From 10 to 300 seconds."
+        }
+      },
       "input_names": {
         "title": "Input names",
         "description": "Each field is labelled with the input number and the name stored in the panel. Change the names as you want them in Home Assistant."
@@ -50,14 +70,24 @@
     "step": {
       "init": {
         "title": "Options",
-        "description": "Reading interval, and whether to read the panel structure again (after the installer changed inputs or sectors). The next pages show names and types.",
+        "description": "Reading mode, and whether to read the panel structure again (after the installer changed inputs or sectors). The next pages show the interval (polling only), names and types.",
         "data": {
-          "scan_interval": "Reading interval",
+          "mode": "Mode",
           "reread_structure": "Read the structure from the panel again"
         },
         "data_description": {
-          "scan_interval": "Each reading opens a session of about 0.1 s; the module is free in between.",
-          "reread_structure": "Needs the module to be free."
+          "mode": "Polling leaves the app usable; persistent shows changes within a second but keeps the app and the web page locked out.",
+          "reread_structure": "In polling mode the module must be free."
+        }
+      },
+      "polling": {
+        "title": "Polling interval",
+        "description": "Each reading holds the module for one to a few seconds, until the module has fresh states; it is free in between.",
+        "data": {
+          "scan_interval": "Reading interval"
+        },
+        "data_description": {
+          "scan_interval": "From 10 to 300 seconds."
         }
       },
       "input_names": {
@@ -89,6 +119,12 @@
         "garage_door": "Garage door",
         "motion": "Motion detector"
       }
+    },
+    "mode": {
+      "options": {
+        "polling": "Polling (app usable)",
+        "persistent": "Persistent session (live, app locked out)"
+      }
     }
   },
   "entity": {
@@ -106,6 +142,11 @@
       },
       "session_busy": {
         "name": "Session busy"
+      }
+    },
+    "switch": {
+      "release": {
+        "name": "Release the module"
       }
     }
   }

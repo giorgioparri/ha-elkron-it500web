@@ -4,7 +4,12 @@ The fake panel reproduces what the captures and the DS9 tests showed:
 - a cookie-less GET /sys/info.cgi hands out a TRACKID and reports sesstate;
 - only one session at a time: a second login gets NAK;
 - /spweco/* and /sys/netinfo.cgi answer 404 without a valid session;
-- logout needs a request body (lighttpd refuses a POST without one).
+- logout needs a request body (lighttpd refuses a POST without one);
+- the states are refreshed from the panel only while a session is open: too
+  soon after the login detailedstates answers NAK and globalstates returns the
+  snapshot of the previous session;
+- an idle session is dropped after a timeout; only /user/refresh.cgi resets it;
+- while the module restarts, info.cgi answers HTTP 503.
 """
 
 import asyncio
@@ -12,6 +17,7 @@ import hashlib
 import importlib.util
 import json
 import sys
+import time
 from pathlib import Path
 
 from aiohttp import ClientSession, DummyCookieJar, web
@@ -51,6 +57,8 @@ STRUCTURE = {
     ],
 }
 GLOBAL = {"A": 1, "F": 1, "I": 0, "O": 1, "X": 0}
+# What globalstates returns too soon after the login: the last session's states.
+STALE_GLOBAL = {"A": 0, "F": 0, "I": 0, "O": 0, "X": 0}
 DETAILED = {
     "activezone": [],
     "sensorstate": [{"A": 1, "ID": 18, "O": 0, "X": 0}, {"A": 0, "ID": 24, "O": 1, "X": 0}],
@@ -78,19 +86,44 @@ class FakePanel:
         self.empty_detailed = 0  # answer detailedstates with null data this many times
         self.structure_reads = 0
         self.fail_globalstates = False
+        self.settle = 0.0  # seconds after the login before the states are fresh
+        self.unavailable = False  # answer info.cgi with 503, as while restarting
+        self.idle_timeout = None  # seconds without refresh.cgi before the session drops
+        self.login_at = 0.0
+        self.refreshed_at = 0.0
+
+    def expire(self):
+        if (
+            self.session is not None
+            and self.idle_timeout is not None
+            and time.monotonic() - self.refreshed_at > self.idle_timeout
+        ):
+            self.session = None
+
+    def fresh(self):
+        return time.monotonic() - self.login_at >= self.settle
 
     def cookie(self, request):
         return request.cookies.get("TRACKID")
 
     def authorised(self, request):
+        self.expire()
         return self.session is not None and self.cookie(request) == self.session
 
     async def info(self, request):
         self.calls.append("info")
+        if self.unavailable:
+            raise web.HTTPServiceUnavailable()
+        self.expire()
         response = ack(
             "/sys/info.cgi",
-            {"cmodel": "ELKRON - MP500/8", "cver": "01.10", "backend": "it500web 2.0.170615",
-             "sesstate": -1 if self.session is None else 1, "sysmode": 1},
+            {
+                "cmodel": "ELKRON - MP500/8",
+                "cver": "01.10",
+                "backend": "it500web 2.0.170615",
+                "sesstate": -1 if self.session is None else 1,
+                "sysmode": 1,
+            },
         )
         if self.cookie(request) is None:
             self.tokens += 1
@@ -109,6 +142,7 @@ class FakePanel:
         ):
             return nak("/user/login.cgi")
         self.session = self.token
+        self.login_at = self.refreshed_at = time.monotonic()
         return ack("/user/login.cgi", {"authlevel": 1, "userid": -1, "username": "..."})
 
     async def logout(self, request):
@@ -118,6 +152,13 @@ class FakePanel:
         if self.authorised(request):
             self.session = None
         return ack("/user/logout.cgi")
+
+    async def refresh(self, request):
+        self.calls.append("refresh")
+        if not self.authorised(request):
+            raise web.HTTPNotFound()
+        self.refreshed_at = time.monotonic()
+        return ack("/user/refresh.cgi")
 
     async def netinfo(self, request):
         self.calls.append("netinfo")
@@ -138,7 +179,7 @@ class FakePanel:
             raise web.HTTPNotFound()
         if self.fail_globalstates:
             return nak("/spweco/globalstates.cgi")
-        return ack("/spweco/globalstates.cgi", GLOBAL)
+        return ack("/spweco/globalstates.cgi", GLOBAL if self.fresh() else STALE_GLOBAL)
 
     async def detailedstates(self, request):
         self.calls.append("detailed")
@@ -147,6 +188,8 @@ class FakePanel:
         if self.empty_detailed:
             self.empty_detailed -= 1
             return web.json_response({"data": None, "result": "ACK", "title": "x"})
+        if not self.fresh():
+            return nak("/spweco/detailedstates.cgi")
         return ack("/spweco/detailedstates.cgi", DETAILED)
 
     def app(self):
@@ -154,6 +197,7 @@ class FakePanel:
         app.router.add_get("/sys/info.cgi", self.info)
         app.router.add_post("/user/login.cgi", self.login)
         app.router.add_post("/user/logout.cgi", self.logout)
+        app.router.add_get("/user/refresh.cgi", self.refresh)
         app.router.add_get("/sys/netinfo.cgi", self.netinfo)
         app.router.add_get("/spweco/plantstructure.cgi", self.structure)
         app.router.add_get("/spweco/globalstates.cgi", self.globalstates)
@@ -161,7 +205,7 @@ class FakePanel:
         return app
 
 
-async def with_panel(panel, body, password=PASSWORD):
+async def with_panel(panel, body, password=PASSWORD, settle=0.05, ready_timeout=4.0):
     runner = web.AppRunner(panel.app())
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
@@ -170,15 +214,20 @@ async def with_panel(panel, body, password=PASSWORD):
     try:
         async with ClientSession(cookie_jar=DummyCookieJar()) as session:
             client = api.It500WebClient(
-                session, f"127.0.0.1:{port}", USER, api.hash_password(password)
+                session,
+                f"127.0.0.1:{port}",
+                USER,
+                api.hash_password(password),
+                settle=settle,
+                ready_timeout=ready_timeout,
             )
             return await body(client)
     finally:
         await runner.cleanup()
 
 
-def run(panel, body, password=PASSWORD):
-    return asyncio.run(with_panel(panel, body, password))
+def run(panel, body, password=PASSWORD, settle=0.05, ready_timeout=4.0):
+    return asyncio.run(with_panel(panel, body, password, settle, ready_timeout))
 
 
 def test_hash_password():
@@ -266,6 +315,191 @@ def test_read_structure_and_identity():
     assert identity.mac == "00:1e:e0:00:00:01"
     assert identity.model == "ELKRON - MP500/8"
     assert panel.session is None
+
+
+def test_short_read_waits_for_fresh_states():
+    panel = FakePanel()
+    panel.settle = 0.3
+    structure = model.parse_structure(STRUCTURE)
+    state = run(panel, lambda c: c.read_states(structure), settle=0.4)
+    assert state.inputs[24].open and state.alarm
+
+
+def test_short_read_retries_until_ready():
+    # The module is slower than the settle delay: detailedstates answers NAK
+    # until it is ready, and globalstates is only read after that.
+    panel = FakePanel()
+    panel.settle = 1.2
+    structure = model.parse_structure(STRUCTURE)
+    state = run(panel, lambda c: c.read_states(structure), settle=0.05)
+    assert state.inputs[24].open and state.alarm
+    assert panel.calls.count("detailed") > 1
+    assert panel.calls.index("global") > len(panel.calls) - 1 - panel.calls[::-1].index("detailed")
+    assert panel.session is None
+
+
+def test_short_read_gives_up_when_never_ready():
+    panel = FakePanel()
+    panel.settle = 10
+    structure = model.parse_structure(STRUCTURE)
+    try:
+        run(panel, lambda c: c.read_states(structure), settle=0.05, ready_timeout=0.6)
+    except api.It500WebError as err:
+        assert not isinstance(err, api.PanelBusy)
+        assert "global" not in panel.calls
+        assert panel.calls[-1] == "logout"
+        assert panel.session is None
+        return
+    raise AssertionError("expected It500WebError")
+
+
+def test_default_timings():
+    assert api.SETTLE_DELAY == 0.8
+    assert api.READY_TIMEOUT == 4.0
+    assert api.RETRY_EVERY == 0.5
+
+
+def test_open_session_reads_with_one_login():
+    panel = FakePanel()
+    panel.settle = 0.2
+    structure = model.parse_structure(STRUCTURE)
+
+    async def body(client):
+        await client.open_session()
+        assert client.connected and panel.session is not None
+        states = [await client.read_open_states(structure) for _ in range(3)]
+        await client.close_session()
+        return states
+
+    states = run(panel, body, settle=0.3)
+    assert all(s.inputs[24].open for s in states)
+    assert panel.calls.count("login") == 1
+    assert panel.calls.count("logout") == 1
+    assert panel.session is None
+
+
+def test_open_session_waits_until_ready():
+    panel = FakePanel()
+    panel.settle = 1.0
+    structure = model.parse_structure(STRUCTURE)
+
+    async def body(client):
+        await client.open_session()
+        state = await client.read_open_states(structure)
+        await client.close_session()
+        return state
+
+    state = run(panel, body, settle=0.05)
+    assert state.inputs[24].open and state.alarm
+    assert panel.calls.count("login") == 1
+
+
+def test_open_session_never_ready_is_released():
+    panel = FakePanel()
+    panel.settle = 10
+
+    async def body(client):
+        try:
+            await client.open_session()
+        except api.It500WebError:
+            assert not client.connected
+            return
+        raise AssertionError("expected It500WebError")
+
+    run(panel, body, settle=0.05, ready_timeout=0.6)
+    assert panel.calls[-1] == "logout"
+    assert panel.session is None
+
+
+def test_keep_alive_holds_the_session():
+    panel = FakePanel()
+    panel.idle_timeout = 0.3
+    structure = model.parse_structure(STRUCTURE)
+
+    async def body(client):
+        await client.open_session()
+        for _ in range(3):
+            await asyncio.sleep(0.2)
+            await client.keep_alive()
+        state = await client.read_open_states(structure)
+        await client.close_session()
+        return state
+
+    state = run(panel, body)
+    assert state.inputs[24].open
+    assert panel.calls.count("login") == 1
+
+
+def test_lost_session_is_reported():
+    panel = FakePanel()
+    panel.idle_timeout = 0.1
+    structure = model.parse_structure(STRUCTURE)
+
+    async def body(client):
+        await client.open_session()
+        await asyncio.sleep(0.2)
+        try:
+            await client.read_open_states(structure)
+        except api.SessionLost:
+            assert not client.connected
+        else:
+            raise AssertionError("expected SessionLost")
+        await client.open_session()  # reconnect
+        state = await client.read_open_states(structure)
+        await client.close_session()
+        return state
+
+    state = run(panel, body)
+    assert state.inputs[24].open
+    assert panel.calls.count("login") == 2
+    assert panel.session is None
+
+
+def test_open_session_on_busy_panel():
+    panel = FakePanel()
+    panel.session = "f" * 32
+
+    async def body(client):
+        try:
+            await client.open_session()
+        except api.PanelBusy:
+            assert not client.connected
+            await client.close_session()  # harmless when not connected
+            return
+        raise AssertionError("expected PanelBusy")
+
+    run(panel, body)
+    assert "login" not in panel.calls and "logout" not in panel.calls
+    assert panel.session == "f" * 32
+
+
+def test_restarting_module_is_busy():
+    # Seen after a restart of the module: 503 for a while, then normal again.
+    panel = FakePanel()
+    panel.unavailable = True
+    structure = model.parse_structure(STRUCTURE)
+    try:
+        run(panel, lambda c: c.read_states(structure))
+    except api.PanelBusy:
+        assert "login" not in panel.calls
+        return
+    raise AssertionError("expected PanelBusy")
+
+
+def test_structure_read_inside_open_session():
+    # The options flow may re-read the structure while the session is held.
+    panel = FakePanel()
+
+    async def body(client):
+        await client.open_session()
+        structure = await client.read_structure()
+        assert client.connected
+        await client.close_session()
+        return structure
+
+    structure = run(panel, body)
+    assert sorted(structure.inputs) == [18, 24]
+    assert panel.calls.count("login") == 1
 
 
 def test_unreachable_panel():
