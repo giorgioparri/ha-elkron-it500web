@@ -141,16 +141,32 @@
     },
     "binary_sensor": {
       "alarm_memory": {
-        "name": "Memoria allarme"
+        "name": "Memoria allarme",
+        "state": {
+          "off": "Nessun allarme",
+          "on": "Allarme in memoria"
+        }
       },
       "fault": {
-        "name": "Anomalia"
+        "name": "Anomalia",
+        "state": {
+          "off": "Nessuna anomalia",
+          "on": "Anomalia presente"
+        }
       },
       "session_busy": {
-        "name": "Sessione occupata"
+        "name": "Sessione occupata",
+        "state": {
+          "off": "Libera",
+          "on": "Occupata"
+        }
       },
       "tamper": {
-        "name": "Sabotaggio"
+        "name": "Sabotaggio",
+        "state": {
+          "off": "Nessun sabotaggio",
+          "on": "Sabotaggio rilevato"
+        }
       }
     },
     "event": {

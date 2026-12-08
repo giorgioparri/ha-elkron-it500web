@@ -141,16 +141,32 @@
     },
     "binary_sensor": {
       "alarm_memory": {
-        "name": "Alarm memory"
+        "name": "Alarm memory",
+        "state": {
+          "off": "No alarm",
+          "on": "Alarm in memory"
+        }
       },
       "fault": {
-        "name": "Fault"
+        "name": "Fault",
+        "state": {
+          "off": "No fault",
+          "on": "Fault present"
+        }
       },
       "session_busy": {
-        "name": "Session busy"
+        "name": "Session busy",
+        "state": {
+          "off": "Free",
+          "on": "In use"
+        }
       },
       "tamper": {
-        "name": "Tamper"
+        "name": "Tamper",
+        "state": {
+          "off": "No tamper",
+          "on": "Tamper detected"
+        }
       }
     },
     "event": {
