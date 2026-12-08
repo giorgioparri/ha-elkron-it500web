@@ -1,8 +1,10 @@
 """Config and options flow.
 
-Connection first, then the reading mode (polling, with its interval, or a
-persistent session), then one page with a name per input, one with a type
-per input, and one with a name per sector. Every field is prefilled with what the
+Connection first, then the reading mode (a persistent session, the default,
+or polling, with its session duration and interval), then one page with a
+name per input, one with a type per input, and one with a name per sector.
+In polling mode the interval must be at least three times the session
+duration, so the module stays free most of the time. Every field is prefilled with what the
 panel returns: nothing is guessed from the panel's names. The option pages are
 the same, so names and types can be changed later.
 
@@ -54,15 +56,20 @@ from .const import (
     CONF_PASSWORD_HASH,
     CONF_REREAD,
     CONF_SECTORS,
+    CONF_SESSION_DURATION,
     DEFAULT_INPUT_TYPE,
     DEFAULT_MODE,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SESSION_DURATION,
     DOMAIN,
     INPUT_TYPES,
     MAX_SCAN_INTERVAL,
+    MAX_SESSION_DURATION,
     MIN_SCAN_INTERVAL,
+    MIN_SESSION_DURATION,
     MODE_POLLING,
     MODES,
+    min_scan_interval,
 )
 from .model import PlantStructure
 
@@ -74,6 +81,15 @@ TYPE_SELECTOR = SelectSelector(
 )
 MODE_SELECTOR = SelectSelector(
     SelectSelectorConfig(options=MODES, translation_key="mode", mode=SelectSelectorMode.LIST)
+)
+DURATION_SELECTOR = NumberSelector(
+    NumberSelectorConfig(
+        min=MIN_SESSION_DURATION,
+        max=MAX_SESSION_DURATION,
+        step=1,
+        unit_of_measurement="s",
+        mode=NumberSelectorMode.BOX,
+    )
 )
 INTERVAL_SELECTOR = NumberSelector(
     NumberSelectorConfig(
@@ -113,12 +129,13 @@ def _error_key(err: Exception) -> str:
 
 
 class _SharedSteps:
-    """Polling interval, input names, input types and sector names: both flows."""
+    """Polling settings, input names, input types and sector names: both flows."""
 
     _structure: PlantStructure
     _inputs: dict[str, dict[str, str]]
     _sectors: dict[str, dict[str, str]]
     _mode: str
+    _session_duration: int
     _scan_interval: int
 
     async def _async_finish(self) -> ConfigFlowResult:
@@ -132,13 +149,29 @@ class _SharedSteps:
     async def async_step_polling(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
+            self._session_duration = int(user_input[CONF_SESSION_DURATION])
             self._scan_interval = int(user_input[CONF_SCAN_INTERVAL])
-            return await self.async_step_input_names()
+            if self._scan_interval >= min_scan_interval(self._session_duration):
+                return await self.async_step_input_names()
+            errors[CONF_SCAN_INTERVAL] = "interval_too_short"
         schema = vol.Schema(
-            {vol.Required(CONF_SCAN_INTERVAL, default=self._scan_interval): INTERVAL_SELECTOR}
+            {
+                vol.Required(
+                    CONF_SESSION_DURATION, default=self._session_duration
+                ): DURATION_SELECTOR,
+                vol.Required(CONF_SCAN_INTERVAL, default=self._scan_interval): INTERVAL_SELECTOR,
+            }
         )
-        return self.async_show_form(step_id="polling", data_schema=schema)
+        return self.async_show_form(
+            step_id="polling",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "min_interval": str(min_scan_interval(self._session_duration))
+            },
+        )
 
     async def async_step_input_names(
         self, user_input: dict[str, Any] | None = None
@@ -198,6 +231,7 @@ class ElkronConfigFlow(_SharedSteps, ConfigFlow, domain=DOMAIN):
         self._inputs = {}
         self._sectors = {}
         self._mode = DEFAULT_MODE
+        self._session_duration = DEFAULT_SESSION_DURATION
         self._scan_interval = DEFAULT_SCAN_INTERVAL
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -249,6 +283,7 @@ class ElkronConfigFlow(_SharedSteps, ConfigFlow, domain=DOMAIN):
             data=self._data,
             options={
                 CONF_MODE: self._mode,
+                CONF_SESSION_DURATION: self._session_duration,
                 CONF_SCAN_INTERVAL: self._scan_interval,
                 CONF_INPUTS: self._inputs,
                 CONF_SECTORS: self._sectors,
@@ -289,6 +324,7 @@ class ElkronConfigFlow(_SharedSteps, ConfigFlow, domain=DOMAIN):
 class ElkronOptionsFlow(_SharedSteps, OptionsFlow):
     def __init__(self) -> None:
         self._mode = DEFAULT_MODE
+        self._session_duration = DEFAULT_SESSION_DURATION
         self._scan_interval = DEFAULT_SCAN_INTERVAL
 
     async def _async_read_structure(self) -> PlantStructure:
@@ -308,10 +344,17 @@ class ElkronOptionsFlow(_SharedSteps, OptionsFlow):
         current_mode = entry.options.get(CONF_MODE, DEFAULT_MODE)
         if user_input is not None:
             self._mode = user_input[CONF_MODE]
+            self._session_duration = min(
+                max(
+                    int(entry.options.get(CONF_SESSION_DURATION, DEFAULT_SESSION_DURATION)),
+                    MIN_SESSION_DURATION,
+                ),
+                MAX_SESSION_DURATION,
+            )
             self._scan_interval = min(
                 max(
                     int(entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)),
-                    MIN_SCAN_INTERVAL,
+                    min_scan_interval(self._session_duration),
                 ),
                 MAX_SCAN_INTERVAL,
             )
@@ -339,6 +382,7 @@ class ElkronOptionsFlow(_SharedSteps, OptionsFlow):
         return self.async_create_entry(
             data={
                 CONF_MODE: self._mode,
+                CONF_SESSION_DURATION: self._session_duration,
                 CONF_SCAN_INTERVAL: self._scan_interval,
                 CONF_INPUTS: self._inputs,
                 CONF_SECTORS: self._sectors,

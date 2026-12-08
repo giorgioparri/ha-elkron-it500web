@@ -1,4 +1,9 @@
-"""Alarm control panel: read-only state of the panel (arming comes later)."""
+"""Alarm control panel: read-only state of the panel (arming comes later).
+
+The state comes from the armed sectors (activezone of detailedstates.cgi)
+compared with the sectors of the structure, the rule the module's own web
+page uses: none disarmed, some partly armed, all fully armed.
+"""
 
 from __future__ import annotations
 
@@ -17,12 +22,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import ElkronConfigEntry, ElkronCoordinator
 from .entity import ElkronEntity
+from .model import armed_mode
 
-# globalstates.cgi "I": 0 disarmed, 1 some sectors armed, 2 all sectors armed.
-ARMED_LEVELS = {
-    0: AlarmControlPanelState.DISARMED,
-    1: AlarmControlPanelState.ARMED_CUSTOM_BYPASS,
-    2: AlarmControlPanelState.ARMED_AWAY,
+ARMED_MODES = {
+    "disarmed": AlarmControlPanelState.DISARMED,
+    "partial": AlarmControlPanelState.ARMED_CUSTOM_BYPASS,
+    "full": AlarmControlPanelState.ARMED_AWAY,
 }
 
 
@@ -44,8 +49,12 @@ class ElkronPanel(ElkronEntity, AlarmControlPanelEntity):
 
     @property
     def alarm_state(self) -> AlarmControlPanelState | None:
-        return ARMED_LEVELS.get(self.coordinator.data.armed_level)
+        return ARMED_MODES[armed_mode(self.coordinator.data, self.coordinator.structure)]
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"armed_sectors": sorted(self.coordinator.data.armed_sectors)}
+        return {
+            "armed_sectors": sorted(self.coordinator.data.armed_sectors),
+            # globalstates.cgi "I", for diagnosis only.
+            "armed_level": self.coordinator.data.armed_level,
+        }

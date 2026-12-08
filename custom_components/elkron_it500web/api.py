@@ -3,18 +3,27 @@
 No Home Assistant imports. Two ways to read:
 
 - short sessions: cookie-less /sys/info.cgi (free? TRACKID) -> login ->
-  wait until ready -> reads -> logout. The module is free in between;
+  hold the session for its duration -> reads -> logout. The module is free
+  in between;
 - an open session: login once, wait until ready, then read as often as
   needed, with /user/refresh.cgi to keep it alive. The web page and the app
-  stay locked out until close_session().
+  stay locked out until close_session(). This is what the module's own web
+  page does: it reads the states once a second.
 
 The module serves one session at a time, shared with the web page and the
 app, so a short session is always released, even after an error. The
 module refreshes the states from the panel only while a session is open:
-right after the login detailedstates.cgi answers NAK and globalstates.cgi
-returns the snapshot of the previous session. So after SETTLE_DELAY the
-client reads detailedstates.cgi, retrying on NAK until READY_TIMEOUT from
-the login, and reads globalstates.cgi only once detailedstates.cgi answered.
+right after the login it answers with the snapshot of the previous session,
+and a change made meanwhile shows up only seconds later (0 to 2.6 s
+measured, once more than 10 s). Some sessions also get NAK from
+detailedstates.cgi at first. So a short read holds the session for
+SESSION_DURATION, an open session waits SETTLE_DELAY, then the client reads
+detailedstates.cgi, retrying on NAK for up to READY_TIMEOUT, and reads
+globalstates.cgi only once detailedstates.cgi answered.
+
+The A flag of globalstates.cgi covers both alarm memories and tampers, F
+covers faults: when they are set the client also reads getbreakings.cgi and
+getfailures.cgi, the lists the web page shows, to tell them apart.
 
 The aiohttp session passed in must not keep cookies (DummyCookieJar): the
 TRACKID cookie is handled here, explicitly.
@@ -39,10 +48,12 @@ _LOGGER = logging.getLogger(__name__)
 FORM = "application/x-www-form-urlencoded; charset=UTF-8"
 DETAILED = "/spweco/detailedstates.cgi"
 
-# Seconds between the login and the first read. Measured on a cold module:
-# 0.5 s still stale, 0.6 s fresh; other sessions saw NAK for up to ~2 s.
+# Seconds between the login and the first read of an open session: later
+# changes arrive while it stays open anyway.
 SETTLE_DELAY = 0.8
-# Seconds from the login after which a NAK from detailedstates.cgi is an error.
+# Seconds a short read holds the session before reading (polling mode).
+SESSION_DURATION = 5.0
+# Seconds after that wait during which a NAK from detailedstates.cgi is retried.
 READY_TIMEOUT = 4.0
 # Seconds between two reads of detailedstates.cgi while it answers NAK.
 RETRY_EVERY = 0.5
@@ -99,6 +110,7 @@ class It500WebClient:
         timeout: float = 10.0,
         settle: float = SETTLE_DELAY,
         ready_timeout: float = READY_TIMEOUT,
+        session_duration: float = SESSION_DURATION,
     ) -> None:
         self._session = session
         self._base = f"http://{host}"
@@ -107,6 +119,7 @@ class It500WebClient:
         self._timeout = aiohttp.ClientTimeout(total=timeout)
         self._settle = settle
         self._ready_timeout = ready_timeout
+        self._session_duration = session_duration
         self._login_at = 0.0
         self._cookie: str | None = None
         self._open = False
@@ -205,12 +218,12 @@ class It500WebClient:
             raise It500WebError(f"{path}: {payload.get('result')}")
         return payload.get("data")
 
-    async def _wait_ready(self) -> dict | None:
-        """After the login: wait until detailedstates.cgi stops answering NAK.
+    async def _wait_ready(self, delay: float) -> dict | None:
+        """After the login: wait delay, then until detailedstates.cgi stops answering NAK.
 
         Returns the "data" of its first ACK, so the caller need not ask again.
         """
-        await asyncio.sleep(self._settle)
+        await asyncio.sleep(delay)
         loop = asyncio.get_running_loop()
         naks = 0
         while True:
@@ -221,7 +234,7 @@ class It500WebClient:
                 _LOGGER.debug("States ready %.2f s after the login, after %d NAK", elapsed, naks)
                 return payload.get("data")
             naks += 1
-            if elapsed >= self._ready_timeout:
+            if elapsed >= delay + self._ready_timeout:
                 _LOGGER.debug("States not ready %.2f s after the login, %d NAK", elapsed, naks)
                 raise NotReady(f"{DETAILED}: {payload.get('result')} after {self._ready_timeout} s")
             await asyncio.sleep(RETRY_EVERY)
@@ -252,7 +265,9 @@ class It500WebClient:
             await self._get_data("/spweco/plantstructure.cgi")
             detailed = await self._get_data(DETAILED)
         global_data = await self._get_data("/spweco/globalstates.cgi") or {}
-        return parse_states(global_data, detailed, structure)
+        breakings = await self._get_data("/spweco/getbreakings.cgi") if global_data.get("A") else []
+        failures = await self._get_data("/spweco/getfailures.cgi") if global_data.get("F") else []
+        return parse_states(global_data, detailed, structure, breakings or [], failures or [])
 
     async def _read_open(self, structure: PlantStructure) -> PanelState:
         """Read from a session that is already fresh."""
@@ -263,7 +278,8 @@ class It500WebClient:
         async with self._logged_in():
             if self._open:
                 return await self._read_open(structure)
-            return await self._read_states(structure, await self._wait_ready())
+            ready = await self._wait_ready(self._session_duration)
+            return await self._read_states(structure, ready)
 
     async def open_session(self) -> None:
         """Log in and keep the session; returns once the states are fresh."""
@@ -273,7 +289,7 @@ class It500WebClient:
             await self._login()
             self._open = True
             try:
-                await self._wait_ready()
+                await self._wait_ready(self._settle)
             except BaseException:
                 self._open = False
                 await self._logout()
@@ -317,6 +333,7 @@ __all__ = [
     "PanelBusy",
     "READY_TIMEOUT",
     "RETRY_EVERY",
+    "SESSION_DURATION",
     "SETTLE_DELAY",
     "SessionLost",
     "hash_password",

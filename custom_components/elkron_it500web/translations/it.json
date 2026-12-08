@@ -17,22 +17,24 @@
       },
       "mode": {
         "title": "Modalità di lettura",
-        "description": "Il modulo accetta una sola sessione alla volta, condivisa con l'app e con la pagina web.",
+        "description": "Il modulo accetta una sola sessione alla volta, condivisa con l'app Elkron e con la pagina web.\n\n**Sessione persistente** (consigliata): Home Assistant resta collegato, come fa la pagina web del modulo. I cambiamenti arrivano 4–5 secondi dopo che sono avvenuti. Nel frattempo l'app e la pagina web non possono collegarsi: l'interruttore \"Libera il modulo\" lo lascia libero per 5 minuti. Le notifiche Elkron continuano ad arrivare.\n\n**Polling** (sconsigliato): Home Assistant si collega per qualche secondo a ogni lettura e tra una lettura e l'altra lascia libero il modulo. Il modulo si aggiorna dalla centrale solo mentre qualcuno è collegato, quindi i cambiamenti arrivano in ritardo, a volte dopo più di un intervallo, e una porta aperta e richiusa tra due letture può non essere vista. Le memorie allarme invece non si perdono: restano finché non vengono cancellate dalla tastiera.",
         "data": {
           "mode": "Modalità"
         },
         "data_description": {
-          "mode": "Il polling lascia usabile l'app; la sessione persistente mostra i cambiamenti entro un secondo ma tiene fuori l'app e la pagina web (un interruttore libera il modulo per qualche minuto)."
+          "mode": "Persistente: cambiamenti entro 4–5 s, app e pagina web bloccate. Polling: app usabile, cambiamenti in ritardo, gli eventi brevi possono sfuggire."
         }
       },
       "polling": {
-        "title": "Intervallo di polling",
-        "description": "Ogni lettura occupa il modulo da uno a pochi secondi, finché il modulo ha gli stati aggiornati; tra una lettura e l'altra è libero.",
+        "title": "Impostazioni del polling",
+        "description": "Ogni lettura tiene occupato il modulo per la durata della sessione, più fino a 4 secondi quando risponde lentamente: nel frattempo l'app e la pagina web non possono collegarsi. Una sessione più lunga dà al modulo il tempo di aggiornarsi dalla centrale; sotto i 5 secondi i cambiamenti avvenuti mentre nessuno era collegato sfuggono spesso. L'intervallo deve essere almeno il triplo della durata della sessione: con la durata attuale, almeno {min_interval} secondi.",
         "data": {
+          "session_duration": "Durata della sessione",
           "scan_interval": "Intervallo di lettura"
         },
         "data_description": {
-          "scan_interval": "Da 10 a 300 secondi."
+          "session_duration": "Da 2 a 15 secondi.",
+          "scan_interval": "Da 10 a 300 secondi, e almeno il triplo della durata della sessione."
         }
       },
       "input_names": {
@@ -59,7 +61,8 @@
       "cannot_connect": "Impossibile raggiungere il modulo.",
       "invalid_auth": "Nome utente o password rifiutati.",
       "panel_busy": "Il modulo è in uso dalla pagina web, dall'app o da Hi-Connect. Chiudili e riprova.",
-      "unknown": "Risposta inattesa dal modulo."
+      "unknown": "Risposta inattesa dal modulo.",
+      "interval_too_short": "L'intervallo deve essere almeno il triplo della durata della sessione: {min_interval} secondi o più."
     },
     "abort": {
       "already_configured": "Questo modulo è già configurato.",
@@ -70,24 +73,26 @@
     "step": {
       "init": {
         "title": "Opzioni",
-        "description": "Modalità di lettura e se rileggere la struttura dalla centrale (dopo che l'installatore ha cambiato ingressi o settori). Le pagine successive mostrano l'intervallo (solo polling), i nomi e i tipi.",
+        "description": "Modalità di lettura, e se rileggere la struttura dalla centrale (dopo che l'installatore ha cambiato ingressi o settori). Le pagine successive mostrano le impostazioni del polling (solo in polling), i nomi e i tipi.",
         "data": {
           "mode": "Modalità",
           "reread_structure": "Rileggi la struttura dalla centrale"
         },
         "data_description": {
-          "mode": "Il polling lascia usabile l'app; la sessione persistente mostra i cambiamenti entro un secondo ma tiene fuori l'app e la pagina web.",
+          "mode": "Persistente: cambiamenti entro 4–5 s, app e pagina web bloccate. Polling: app usabile, cambiamenti in ritardo, gli eventi brevi possono sfuggire.",
           "reread_structure": "In modalità polling il modulo deve essere libero."
         }
       },
       "polling": {
-        "title": "Intervallo di polling",
-        "description": "Ogni lettura occupa il modulo da uno a pochi secondi, finché il modulo ha gli stati aggiornati; tra una lettura e l'altra è libero.",
+        "title": "Impostazioni del polling",
+        "description": "Ogni lettura tiene occupato il modulo per la durata della sessione, più fino a 4 secondi quando risponde lentamente: nel frattempo l'app e la pagina web non possono collegarsi. Una sessione più lunga dà al modulo il tempo di aggiornarsi dalla centrale; sotto i 5 secondi i cambiamenti avvenuti mentre nessuno era collegato sfuggono spesso. L'intervallo deve essere almeno il triplo della durata della sessione: con la durata attuale, almeno {min_interval} secondi.",
         "data": {
+          "session_duration": "Durata della sessione",
           "scan_interval": "Intervallo di lettura"
         },
         "data_description": {
-          "scan_interval": "Da 10 a 300 secondi."
+          "session_duration": "Da 2 a 15 secondi.",
+          "scan_interval": "Da 10 a 300 secondi, e almeno il triplo della durata della sessione."
         }
       },
       "input_names": {
@@ -107,7 +112,8 @@
       "cannot_connect": "Impossibile raggiungere il modulo.",
       "invalid_auth": "Nome utente o password rifiutati.",
       "panel_busy": "Il modulo è in uso dalla pagina web, dall'app o da Hi-Connect. Chiudili e riprova.",
-      "unknown": "Risposta inattesa dal modulo."
+      "unknown": "Risposta inattesa dal modulo.",
+      "interval_too_short": "L'intervallo deve essere almeno il triplo della durata della sessione: {min_interval} secondi o più."
     }
   },
   "selector": {
@@ -122,8 +128,8 @@
     },
     "mode": {
       "options": {
-        "polling": "Polling (app usabile)",
-        "persistent": "Sessione persistente (in tempo reale, app bloccata)"
+        "persistent": "Sessione persistente (consigliata: cambiamenti entro 4–5 s, app bloccata)",
+        "polling": "Polling (app usabile, cambiamenti in ritardo, sconsigliato)"
       }
     }
   },
@@ -142,6 +148,23 @@
       },
       "session_busy": {
         "name": "Sessione occupata"
+      },
+      "tamper": {
+        "name": "Sabotaggio"
+      }
+    },
+    "event": {
+      "panel_event": {
+        "name": "Evento della centrale",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "alarm": "Allarme",
+              "tamper": "Sabotaggio",
+              "fault": "Anomalia"
+            }
+          }
+        }
       }
     },
     "switch": {

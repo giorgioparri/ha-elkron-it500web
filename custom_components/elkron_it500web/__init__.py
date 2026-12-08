@@ -9,9 +9,14 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import It500WebClient
 from .const import CONF_PASSWORD_HASH
-from .coordinator import ElkronConfigEntry, ElkronCoordinator
+from .coordinator import ElkronConfigEntry, ElkronCoordinator, session_duration
 
-PLATFORMS = [Platform.ALARM_CONTROL_PANEL, Platform.BINARY_SENSOR, Platform.SWITCH]
+PLATFORMS = [
+    Platform.ALARM_CONTROL_PANEL,
+    Platform.BINARY_SENSOR,
+    Platform.EVENT,
+    Platform.SWITCH,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ElkronConfigEntry) -> bool:
@@ -22,6 +27,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ElkronConfigEntry) -> bo
         entry.data[CONF_HOST],
         entry.data[CONF_USERNAME],
         entry.data[CONF_PASSWORD_HASH],
+        session_duration=session_duration(entry),
     )
     coordinator = ElkronCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()

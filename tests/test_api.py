@@ -9,7 +9,10 @@ The fake panel reproduces what the captures and the DS9 tests showed:
   soon after the login detailedstates answers NAK and globalstates returns the
   snapshot of the previous session;
 - an idle session is dropped after a timeout; only /user/refresh.cgi resets it;
-- while the module restarts, info.cgi answers HTTP 503.
+- while the module restarts, info.cgi answers HTTP 503;
+- getbreakings.cgi lists alarm memories (CAT 2) and tampers (CAT 1),
+  getfailures.cgi lists faults: the web page reads them, so do we, but only
+  when globalstates flags A or F.
 """
 
 import asyncio
@@ -64,6 +67,9 @@ DETAILED = {
     "sensorstate": [{"A": 1, "ID": 18, "O": 0, "X": 0}, {"A": 0, "ID": 24, "O": 1, "X": 0}],
     "zonestate": [],
 }
+# Input 18 flagged A because of a tamper, not an alarm (real answers, 8 Dec 2026).
+BREAKINGS = [{"CAT": 1, "CODE": "Sabotaggio", "DT": 1, "ID": 18, "NAME": "Input 18 - Motion"}]
+FAILURES = [{"CAT": 0, "CODE": "Guasto PSTN", "DT": 0, "ID": 0, "NAME": "Centrale - UC"}]
 
 
 def ack(title, data=None):
@@ -88,6 +94,9 @@ class FakePanel:
         self.fail_globalstates = False
         self.settle = 0.0  # seconds after the login before the states are fresh
         self.unavailable = False  # answer info.cgi with 503, as while restarting
+        self.global_data = GLOBAL
+        self.detailed_data = DETAILED
+        self.logout_at = None
         self.idle_timeout = None  # seconds without refresh.cgi before the session drops
         self.login_at = 0.0
         self.refreshed_at = 0.0
@@ -151,6 +160,7 @@ class FakePanel:
             raise web.HTTPLengthRequired()
         if self.authorised(request):
             self.session = None
+            self.logout_at = time.monotonic()
         return ack("/user/logout.cgi")
 
     async def refresh(self, request):
@@ -179,7 +189,8 @@ class FakePanel:
             raise web.HTTPNotFound()
         if self.fail_globalstates:
             return nak("/spweco/globalstates.cgi")
-        return ack("/spweco/globalstates.cgi", GLOBAL if self.fresh() else STALE_GLOBAL)
+        data = self.global_data if self.fresh() else STALE_GLOBAL
+        return ack("/spweco/globalstates.cgi", data)
 
     async def detailedstates(self, request):
         self.calls.append("detailed")
@@ -190,7 +201,19 @@ class FakePanel:
             return web.json_response({"data": None, "result": "ACK", "title": "x"})
         if not self.fresh():
             return nak("/spweco/detailedstates.cgi")
-        return ack("/spweco/detailedstates.cgi", DETAILED)
+        return ack("/spweco/detailedstates.cgi", self.detailed_data)
+
+    async def breakings(self, request):
+        self.calls.append("breakings")
+        if not self.authorised(request):
+            raise web.HTTPNotFound()
+        return ack("/spweco/getbreakings.cgi", BREAKINGS if self.global_data.get("A") else [])
+
+    async def failures(self, request):
+        self.calls.append("failures")
+        if not self.authorised(request):
+            raise web.HTTPNotFound()
+        return ack("/spweco/getfailures.cgi", FAILURES if self.global_data.get("F") else [])
 
     def app(self):
         app = web.Application()
@@ -202,10 +225,12 @@ class FakePanel:
         app.router.add_get("/spweco/plantstructure.cgi", self.structure)
         app.router.add_get("/spweco/globalstates.cgi", self.globalstates)
         app.router.add_get("/spweco/detailedstates.cgi", self.detailedstates)
+        app.router.add_get("/spweco/getbreakings.cgi", self.breakings)
+        app.router.add_get("/spweco/getfailures.cgi", self.failures)
         return app
 
 
-async def with_panel(panel, body, password=PASSWORD, settle=0.05, ready_timeout=4.0):
+async def with_panel(panel, body, password=PASSWORD, settle=0.05, ready_timeout=4.0, duration=0.05):
     runner = web.AppRunner(panel.app())
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
@@ -220,14 +245,15 @@ async def with_panel(panel, body, password=PASSWORD, settle=0.05, ready_timeout=
                 api.hash_password(password),
                 settle=settle,
                 ready_timeout=ready_timeout,
+                session_duration=duration,
             )
             return await body(client)
     finally:
         await runner.cleanup()
 
 
-def run(panel, body, password=PASSWORD, settle=0.05, ready_timeout=4.0):
-    return asyncio.run(with_panel(panel, body, password, settle, ready_timeout))
+def run(panel, body, password=PASSWORD, settle=0.05, ready_timeout=4.0, duration=0.05):
+    return asyncio.run(with_panel(panel, body, password, settle, ready_timeout, duration))
 
 
 def test_hash_password():
@@ -240,7 +266,7 @@ def test_read_states_frees_panel():
     panel = FakePanel()
     structure = model.parse_structure(STRUCTURE)
     state = run(panel, lambda c: c.read_states(structure))
-    assert state.inputs[24].open and state.inputs[18].alarm
+    assert state.inputs[24].open and state.inputs[18].tamper
     assert panel.session is None
     assert panel.calls[-1] == "logout"
 
@@ -321,17 +347,17 @@ def test_short_read_waits_for_fresh_states():
     panel = FakePanel()
     panel.settle = 0.3
     structure = model.parse_structure(STRUCTURE)
-    state = run(panel, lambda c: c.read_states(structure), settle=0.4)
+    state = run(panel, lambda c: c.read_states(structure), duration=0.4)
     assert state.inputs[24].open and state.alarm
 
 
 def test_short_read_retries_until_ready():
-    # The module is slower than the settle delay: detailedstates answers NAK
+    # The module is slower than the session duration: detailedstates answers NAK
     # until it is ready, and globalstates is only read after that.
     panel = FakePanel()
     panel.settle = 1.2
     structure = model.parse_structure(STRUCTURE)
-    state = run(panel, lambda c: c.read_states(structure), settle=0.05)
+    state = run(panel, lambda c: c.read_states(structure), duration=0.05)
     assert state.inputs[24].open and state.alarm
     assert panel.calls.count("detailed") > 1
     assert panel.calls.index("global") > len(panel.calls) - 1 - panel.calls[::-1].index("detailed")
@@ -343,7 +369,7 @@ def test_short_read_gives_up_when_never_ready():
     panel.settle = 10
     structure = model.parse_structure(STRUCTURE)
     try:
-        run(panel, lambda c: c.read_states(structure), settle=0.05, ready_timeout=0.6)
+        run(panel, lambda c: c.read_states(structure), duration=0.05, ready_timeout=0.6)
     except api.It500WebError as err:
         assert not isinstance(err, api.PanelBusy)
         assert "global" not in panel.calls
@@ -357,6 +383,55 @@ def test_default_timings():
     assert api.SETTLE_DELAY == 0.8
     assert api.READY_TIMEOUT == 4.0
     assert api.RETRY_EVERY == 0.5
+    assert api.SESSION_DURATION == 5.0
+
+
+def test_short_read_holds_the_session_for_its_duration():
+    # A change made while nobody was connected reaches the module's states
+    # only seconds after the login: a short read waits the whole duration.
+    panel = FakePanel()
+    structure = model.parse_structure(STRUCTURE)
+    run(panel, lambda c: c.read_states(structure), duration=0.5)
+    assert panel.logout_at - panel.login_at >= 0.5
+
+
+def test_lists_read_when_flagged():
+    panel = FakePanel()
+    structure = model.parse_structure(STRUCTURE)
+    state = run(panel, lambda c: c.read_states(structure))
+    # Input 18 has the A flag, but getbreakings says it is a tamper.
+    assert state.inputs[18].tamper and not state.inputs[18].alarm
+    assert [e.device for e in state.tampers] == [18] and state.alarms == ()
+    assert [e.description for e in state.faults] == ["Guasto PSTN"]
+    # Read inside the same session, after the states.
+    assert panel.calls.index("breakings") > panel.calls.index("global")
+    assert panel.calls.index("failures") < panel.calls.index("logout")
+
+
+def test_lists_skipped_when_quiet():
+    panel = FakePanel()
+    panel.global_data = {"A": 0, "F": 0, "I": 0, "O": 1, "X": 0}
+    panel.detailed_data = dict(DETAILED, sensorstate=[{"A": 0, "ID": 24, "O": 1, "X": 0}])
+    structure = model.parse_structure(STRUCTURE)
+    state = run(panel, lambda c: c.read_states(structure))
+    assert "breakings" not in panel.calls and "failures" not in panel.calls
+    assert state.alarms == () and state.tampers == () and state.faults == ()
+    assert state.inputs[24].open
+
+
+def test_lists_read_in_open_session():
+    panel = FakePanel()
+    structure = model.parse_structure(STRUCTURE)
+
+    async def body(client):
+        await client.open_session()
+        state = await client.read_open_states(structure)
+        await client.close_session()
+        return state
+
+    state = run(panel, body)
+    assert state.inputs[18].tamper
+    assert "breakings" in panel.calls and "failures" in panel.calls
 
 
 def test_open_session_reads_with_one_login():

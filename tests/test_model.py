@@ -6,6 +6,7 @@ replaced by generic ones.
 
 import importlib.util
 import sys
+from datetime import datetime
 from pathlib import Path
 
 MODEL_PATH = Path(__file__).parent.parent / "custom_components" / "elkron_it500web" / "model.py"
@@ -26,6 +27,7 @@ STRUCTURE = {
     "cfgoutput": [],
     "cfgsensor": [
         {"NAME": "Input 9 - Front door", "NID": 9, "PID": [1, 3, 4]},
+        {"NAME": "Input 13 - Small window", "NID": 13, "PID": [3]},
         {"NAME": "Input 16 - Window", "NID": 16, "PID": [3]},
         {"NAME": "Input 18 - Motion", "NID": 18, "PID": [4]},
         {"NAME": "Input 24 - Garage door", "NID": 24, "PID": [3]},
@@ -41,6 +43,31 @@ GLOBAL_IDLE = {"A": 1, "F": 1, "I": 0, "O": 0, "X": 0}
 GLOBAL_OPEN = {"A": 1, "F": 1, "I": 0, "O": 1, "X": 0}
 
 # Alarm memory on input 18 only.
+# Tamper on input 18 (no date), alarm memory on input 13 (with the panel's
+# clock, which is wrong on the test panel).
+BREAKINGS = [
+    {"CAT": 1, "CODE": "Sabotaggio", "DT": 1, "ID": 18, "NAME": "Ingresso 18 - Vol. Camera"},
+    {
+        "CAT": 2,
+        "CODE": "Allarme intrusione",
+        "DATE": {"DAY": 27, "HR": 15, "MIN": 53, "MT": 9, "SEC": 20, "YR": 19},
+        "DT": 1,
+        "ID": 13,
+        "NAME": "Ingresso 13 - Fin. Camerina",
+    },
+]
+FAILURES = [{"CAT": 0, "CODE": "Guasto PSTN", "DT": 0, "ID": 0, "NAME": "Centrale - UC"}]
+
+# Input 13 after the alarm: closed again, alarm flag still set.
+DETAILED_AFTER_ALARM = {
+    "activezone": [],
+    "sensorstate": [
+        {"A": 1, "ID": 13, "O": 0, "X": 0},
+        {"A": 1, "ID": 18, "O": 0, "X": 0},
+    ],
+    "zonestate": [],
+}
+
 DETAILED_IDLE = {
     "activezone": [],
     "sensorstate": [{"A": 1, "ID": 18, "O": 0, "X": 0}],
@@ -64,7 +91,7 @@ DETAILED_DOOR_OPEN = {
 
 def test_structure():
     structure = model.parse_structure(STRUCTURE)
-    assert sorted(structure.inputs) == [9, 16, 18, 24]
+    assert sorted(structure.inputs) == [9, 13, 16, 18, 24]
     assert structure.inputs[16].name == "Input 16 - Window"
     assert structure.inputs[9].sectors == (1, 3, 4)
     assert sorted(structure.sectors) == [1, 3, 4]
@@ -79,9 +106,11 @@ def test_idle_state():
     assert not state.any_open and not state.any_excluded
     assert state.armed_sectors == frozenset()
     # Inputs missing from sensorstate are at rest.
-    assert state.inputs[16] == model.InputState(open=False, alarm=False, excluded=False)
-    assert state.inputs[18] == model.InputState(open=False, alarm=True, excluded=False)
-    assert sorted(state.inputs) == [9, 16, 18, 24]
+    assert state.inputs[16] == model.InputState()
+    # Without getbreakings.cgi the A flag cannot tell alarm from tamper: alarm.
+    assert state.inputs[18] == model.InputState(alarm=True)
+    assert sorted(state.inputs) == [9, 13, 16, 18, 24]
+    assert state.alarms == () and state.tampers == () and state.faults == ()
 
 
 def test_door_open():
@@ -109,6 +138,63 @@ def test_armed_sectors():
     state = model.parse_states(dict(GLOBAL_IDLE, I=1), detailed, structure)
     assert state.armed_level == 1
     assert state.armed_sectors == frozenset({1, 3})
+
+
+def test_alarm_and_tamper_from_breakings():
+    structure = model.parse_structure(STRUCTURE)
+    state = model.parse_states(GLOBAL_IDLE, DETAILED_AFTER_ALARM, structure, BREAKINGS, [])
+    assert state.inputs[13] == model.InputState(alarm=True)
+    assert state.inputs[18] == model.InputState(tamper=True)
+    assert [e.device for e in state.alarms] == [13]
+    assert [e.device for e in state.tampers] == [18]
+    alarm = state.alarms[0]
+    assert alarm.device_type == model.DEVICE_INPUT
+    assert alarm.description == "Allarme intrusione"
+    assert alarm.name == "Ingresso 13 - Fin. Camerina"
+    assert alarm.panel_time == datetime(2019, 9, 27, 15, 53, 20)
+    assert state.tampers[0].panel_time is None
+
+
+def test_sectors_split_alarm_and_tamper():
+    structure = model.parse_structure(STRUCTURE)
+    state = model.parse_states(GLOBAL_IDLE, DETAILED_AFTER_ALARM, structure, BREAKINGS, [])
+    sector3 = model.sector_state(state, structure, 3)  # input 13
+    sector4 = model.sector_state(state, structure, 4)  # input 18
+    assert sector3.alarm and not sector3.tamper
+    assert sector4.tamper and not sector4.alarm
+
+
+def test_faults_from_failures():
+    structure = model.parse_structure(STRUCTURE)
+    state = model.parse_states(GLOBAL_IDLE, DETAILED_IDLE, structure, [], FAILURES)
+    assert len(state.faults) == 1
+    fault = state.faults[0]
+    assert fault.device_type == model.DEVICE_CONTROL_UNIT
+    assert fault.description == "Guasto PSTN"
+    assert fault.name == "Centrale - UC"
+
+
+def test_invalid_panel_date():
+    item = dict(BREAKINGS[1], DATE={"DAY": 31, "HR": 0, "MIN": 0, "MT": 2, "SEC": 0, "YR": 19})
+    (event,) = model.parse_events([item])
+    assert event.panel_time is None
+
+
+def test_event_keys():
+    alarm, tamper = model.parse_events(BREAKINGS)[::-1]
+    later = dict(BREAKINGS[1], DATE=dict(BREAKINGS[1]["DATE"], MIN=54))
+    (again,) = model.parse_events([later])
+    assert alarm.key != tamper.key
+    # Same input alarming again before the memory is cleared: a new event.
+    assert alarm.key != again.key
+
+
+def test_armed_mode():
+    structure = model.parse_structure(STRUCTURE)
+    for active, expected in (([], "disarmed"), ([1, 3], "partial"), ([1, 3, 4], "full")):
+        detailed = dict(DETAILED_IDLE, activezone=active)
+        state = model.parse_states(GLOBAL_IDLE, detailed, structure)
+        assert model.armed_mode(state, structure) == expected, (active, expected)
 
 
 def test_empty_detailed_states():

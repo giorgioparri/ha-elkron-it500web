@@ -1,4 +1,9 @@
-"""Binary sensors: one per input, one per sector, plus panel diagnostics."""
+"""Binary sensors: one per input, one per sector, plus panel diagnostics.
+
+Alarm memory and tamper come from getbreakings.cgi (categories 2 and 1): the
+A flag of globalstates.cgi is set by both and cannot tell them apart. Fault
+is the F flag, with the descriptions of getfailures.cgi as attributes.
+"""
 
 from __future__ import annotations
 
@@ -18,7 +23,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import CONF_INPUTS, CONF_SECTORS, DEFAULT_INPUT_TYPE
 from .coordinator import ElkronConfigEntry, ElkronCoordinator
 from .entity import ElkronEntity
-from .model import sector_state
+from .model import PanelEvent, sector_state
 
 
 async def async_setup_entry(
@@ -40,8 +45,9 @@ async def async_setup_entry(
         for number in sorted(structure.sectors)
     ]
     entities += [
-        ElkronPanelFlag(coordinator, "alarm_memory", "alarm", BinarySensorDeviceClass.PROBLEM),
-        ElkronPanelFlag(coordinator, "fault", "fault", BinarySensorDeviceClass.PROBLEM),
+        ElkronEventList(coordinator, "alarm_memory", "alarms", BinarySensorDeviceClass.PROBLEM),
+        ElkronEventList(coordinator, "tamper", "tampers", BinarySensorDeviceClass.TAMPER),
+        ElkronFault(coordinator),
         ElkronSessionBusy(coordinator),
     ]
     async_add_entities(entities)
@@ -69,6 +75,7 @@ class ElkronInputSensor(ElkronEntity, BinarySensorEntity):
             "input_number": self._number,
             "panel_name": self._panel_name,
             "alarm": state.alarm,
+            "tamper": state.tamper,
             "excluded": state.excluded,
             "sectors": list(self.coordinator.structure.inputs[self._number].sectors),
         }
@@ -98,12 +105,29 @@ class ElkronSectorSensor(ElkronEntity, BinarySensorEntity):
             "panel_name": self._panel_name,
             "armed": self._number in self.coordinator.data.armed_sectors,
             "alarm": state.alarm,
+            "tamper": state.tamper,
             "excluded": state.excluded,
         }
 
 
-class ElkronPanelFlag(ElkronEntity, BinarySensorEntity):
-    """A global flag of globalstates.cgi."""
+def event_attributes(events: tuple[PanelEvent, ...]) -> dict[str, Any]:
+    """The entries of a panel list, for state attributes and event data."""
+    return {
+        "entries": [
+            {
+                "device_type": event.device_type,
+                "number": event.device,
+                "name": event.name,
+                "description": event.description,
+                "panel_time": event.panel_time.isoformat() if event.panel_time else None,
+            }
+            for event in events
+        ]
+    }
+
+
+class ElkronEventList(ElkronEntity, BinarySensorEntity):
+    """On while getbreakings.cgi lists entries of one category."""
 
     def __init__(
         self,
@@ -119,7 +143,29 @@ class ElkronPanelFlag(ElkronEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return getattr(self.coordinator.data, self._attribute)
+        return bool(getattr(self.coordinator.data, self._attribute))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return event_attributes(getattr(self.coordinator.data, self._attribute))
+
+
+class ElkronFault(ElkronEntity, BinarySensorEntity):
+    """The F flag of globalstates.cgi, with what getfailures.cgi says about it."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_translation_key = "fault"
+
+    def __init__(self, coordinator: ElkronCoordinator) -> None:
+        super().__init__(coordinator, BINARY_SENSOR_DOMAIN, "fault")
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.data.fault
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return event_attributes(self.coordinator.data.faults)
 
 
 class ElkronSessionBusy(ElkronEntity, BinarySensorEntity):

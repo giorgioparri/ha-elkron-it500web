@@ -18,16 +18,35 @@ CONF_REREAD = "reread_structure"
 
 # How Home Assistant reads the module.
 CONF_MODE = "mode"
-MODE_POLLING = "polling"  # short session every scan interval; app and web usable
-MODE_PERSISTENT = "persistent"  # session always open: live states, app and web locked out
-MODES = [MODE_POLLING, MODE_PERSISTENT]
-DEFAULT_MODE = MODE_POLLING
+# Session always open, as the module's own web page does: changes arrive 4-5 s
+# after they happen; app and web page locked out. The default.
+MODE_PERSISTENT = "persistent"
+# Short session every scan interval: app and web page usable in between, but
+# the module only catches up with the panel while a session is open, so
+# changes arrive late and short events can be missed (alarm memories are not:
+# they stay until cleared on the keypad).
+MODE_POLLING = "polling"
+MODES = [MODE_PERSISTENT, MODE_POLLING]
+DEFAULT_MODE = MODE_PERSISTENT
 
-# Polling mode (seconds). Each reading holds the module for about one second,
-# up to READY_TIMEOUT in api.py (4 s) when the module is slow to answer.
+# Polling mode, seconds. Each reading holds the module for the session
+# duration, plus up to READY_TIMEOUT in api.py (4 s) when it answers NAK.
+CONF_SESSION_DURATION = "session_duration"
+DEFAULT_SESSION_DURATION = 5
+MIN_SESSION_DURATION = 2
+MAX_SESSION_DURATION = 15
 DEFAULT_SCAN_INTERVAL = 30
 MIN_SCAN_INTERVAL = 10
 MAX_SCAN_INTERVAL = 300
+# The interval is at least this many times the session duration, so the
+# module stays free most of the time.
+INTERVAL_PER_DURATION = 3
+
+
+def min_scan_interval(session_duration: int) -> int:
+    """Shortest polling interval allowed with this session duration."""
+    return max(MIN_SCAN_INTERVAL, INTERVAL_PER_DURATION * session_duration)
+
 
 # Persistent mode.
 PERSISTENT_INTERVAL = timedelta(seconds=1)  # reads inside the open session

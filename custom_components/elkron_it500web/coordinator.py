@@ -1,9 +1,10 @@
 """Coordinator: reads the panel in polling or persistent mode.
 
-Polling: one short session per update, the module is free in between.
-Persistent: one session kept open, read every second and kept alive with
-refresh.cgi; the "release" switch closes it for a few minutes so the app or
-the web page can log in.
+Persistent (the default): one session kept open, read every second and kept
+alive with refresh.cgi; the "release" switch closes it for a few minutes so
+the app or the web page can log in.
+Polling: one short session per update, held for the session duration; the
+module is free in between. The interval is at least three times the duration.
 """
 
 from __future__ import annotations
@@ -21,23 +22,33 @@ from homeassistant.util import dt as dt_util
 from .api import InvalidAuth, It500WebClient, It500WebError, PanelBusy, SessionLost
 from .const import (
     CONF_MODE,
+    CONF_SESSION_DURATION,
     DEFAULT_MODE,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SESSION_DURATION,
     DOMAIN,
     KEEP_ALIVE_EVERY,
     MAX_SCAN_INTERVAL,
-    MIN_SCAN_INTERVAL,
+    MAX_SESSION_DURATION,
+    MIN_SESSION_DURATION,
     MODE_PERSISTENT,
     PERSISTENT_INTERVAL,
     RECONNECT_EVERY,
     RELEASE_FOR,
     STALE_AFTER,
+    min_scan_interval,
 )
 from .model import EmptyStatesError, PanelState, PlantStructure
 
 _LOGGER = logging.getLogger(__name__)
 
 type ElkronConfigEntry = ConfigEntry[ElkronCoordinator]
+
+
+def session_duration(entry: ConfigEntry) -> int:
+    """Polling mode: seconds each short session is held, within the limits."""
+    duration = int(entry.options.get(CONF_SESSION_DURATION, DEFAULT_SESSION_DURATION))
+    return min(max(duration, MIN_SESSION_DURATION), MAX_SESSION_DURATION)
 
 
 class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
@@ -52,8 +63,9 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
         if self.persistent:
             interval = PERSISTENT_INTERVAL
         else:
+            duration = session_duration(entry)
             seconds = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-            seconds = min(max(int(seconds), MIN_SCAN_INTERVAL), MAX_SCAN_INTERVAL)
+            seconds = min(max(int(seconds), min_scan_interval(duration)), MAX_SCAN_INTERVAL)
             interval = timedelta(seconds=seconds)
         super().__init__(
             hass,
