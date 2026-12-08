@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
@@ -32,6 +33,8 @@ from dataclasses import dataclass
 import aiohttp
 
 from .model import EmptyStatesError, PanelState, PlantStructure, parse_states, parse_structure
+
+_LOGGER = logging.getLogger(__name__)
 
 FORM = "application/x-www-form-urlencoded; charset=UTF-8"
 DETAILED = "/spweco/detailedstates.cgi"
@@ -209,11 +212,17 @@ class It500WebClient:
         """
         await asyncio.sleep(self._settle)
         loop = asyncio.get_running_loop()
+        naks = 0
         while True:
             payload = await self._request("GET", DETAILED)
+            elapsed = loop.time() - self._login_at
             if payload.get("result") == "ACK":
+                # Timings only: tells whether SETTLE_DELAY and READY_TIMEOUT fit the module.
+                _LOGGER.debug("States ready %.2f s after the login, after %d NAK", elapsed, naks)
                 return payload.get("data")
-            if loop.time() - self._login_at >= self._ready_timeout:
+            naks += 1
+            if elapsed >= self._ready_timeout:
+                _LOGGER.debug("States not ready %.2f s after the login, %d NAK", elapsed, naks)
                 raise NotReady(f"{DETAILED}: {payload.get('result')} after {self._ready_timeout} s")
             await asyncio.sleep(RETRY_EVERY)
 
