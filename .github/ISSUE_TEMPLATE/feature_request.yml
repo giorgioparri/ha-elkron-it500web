@@ -1,0 +1,91 @@
+name: Feature Request
+description: Suggest an idea for the Elkron MP500 (IT500WEB) integration
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Before you continue
+
+        This integration reads the panel through the **local web interface of the IT500WEB module**, and that sets a hard limit on what can be added here: **it can only expose what the module's web page shows or accepts.** Settings that only the keypad, Hi-Connect or the installer can change are out of reach, and so are the Elkron cloud and its notifications.
+
+        **Arming and disarming are already planned:** there is no need to request them.
+
+  - type: checkboxes
+    id: confirm-scope
+    attributes:
+      label: Confirm this request belongs here
+      options:
+        - label: >-
+            I am aware that giorgioparri is a grumpy maintainer, so it can happen that
+            my issue will be closed quickly when essential information is missing
+            (no description, no use case, etc.).
+          required: true
+        - label: >-
+            What I am asking for is shown or accepted by the module's web page, not
+            only by the keypad, Hi-Connect or the Elkron app.
+          required: true
+        - label: I have read the README and this isn't already covered.
+          required: true
+        - label: >-
+            I have checked existing issues (including closed ones) to make sure
+            this isn't a duplicate request.
+          required: true
+        - label: |
+            I confirm that I did not actually read any of the points above and just checked them all. |
+            I didn't want to waste time on details, so I skipped reading or following any existing instructions. |
+            Instead, I'd like giorgioparri to spend their free time explaining things to me — that's what open source is for, right? |
+            I live by the motto: better to ask twice than think once. |
+            It's giorgioparri's own fault for offering open-source software and free support.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the feature
+      description: What would you like to see, and why?
+    validations:
+      required: true
+
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: What problem does this solve for you? How would you use it in practice — an automation, a dashboard, something else?
+    validations:
+      required: true
+
+  - type: textarea
+    id: web_page
+    attributes:
+      label: Where it appears on the module's web page
+      description: The page or menu of the IT500WEB web interface that shows the information or the command. A screenshot helps — hide any code, name or address you would rather not publish.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: panel
+    attributes:
+      label: Panel model
+      options:
+        - MP500/4 or UMP500/4
+        - MP500/8 or UMP500/8
+        - MP500/16 or UMP500/16
+        - Other or not sure
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have considered
+      description: Template sensors, automations, other integrations — what have you tried, and why isn't it enough?
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Anything else that helps — screenshots, links, firmware notes, etc.
+    validations:
+      required: false

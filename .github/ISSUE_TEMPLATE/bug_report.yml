@@ -1,0 +1,191 @@
+name: Bug Report
+description: Report a problem with the Elkron MP500 (IT500WEB) integration
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Before you continue
+
+        This integration talks only to the **local web interface of the IT500WEB module**, the same page you open in a browser. It does not use Hi-Connect, the Elkron cloud or the keypad codes. The module has **a single session**, shared by Home Assistant, the Elkron app, the web page and Hi-Connect: many "it stopped updating" reports are another client holding that session. The [Troubleshooting](https://github.com/giorgioparri/ha-elkron-it500web#troubleshooting) section of the README covers the common cases.
+
+        Logs are essential — without them it is very hard to diagnose the problem. Please enable debug logging, reproduce the issue, and paste the relevant lines below.
+
+        **Never paste the web page password or any panel code** (User, Master, Technician, installer), and remove from logs anything you would rather not publish, such as addresses or the names you gave to inputs.
+
+        **Note:** attachments sent via email reply to a GitHub issue notification are automatically stripped and deleted by GitHub — they will not reach this issue. Please attach files directly on github.com instead.
+
+  - type: checkboxes
+    id: confirm-scope
+    attributes:
+      label: Confirm this issue belongs here
+      options:
+        - label: >-
+            I am aware that giorgioparri is a grumpy maintainer, so it can happen that
+            my issue will be closed quickly when essential information is missing
+            (no logs, no description, no steps to reproduce, etc.).
+          required: true
+        - label: My Home Assistant version is up to date.
+          required: true
+        - label: >-
+            I am running the latest release of this integration (or the latest
+            pre-release, if I am testing a beta).
+          required: true
+        - label: >-
+            I have read the README, including Known limitations and Troubleshooting,
+            before opening this issue.
+          required: true
+        - label: >-
+            The module's web page opens in a browser from a device on the same
+            network as Home Assistant.
+          required: true
+        - label: >-
+            I have checked existing issues (including closed ones) to make sure
+            this isn't a duplicate.
+          required: true
+        - label: >-
+            Nothing I paste below contains the web page password or any panel code.
+          required: true
+        - label: >-
+            I confirm this is genuinely an issue with the integration (not just a
+            question about how a feature works).
+          required: true
+        - label: |
+            I confirm that I did not actually read any of the points above and just checked them all. |
+            I didn't want to waste time on details, so I skipped reading or following any existing instructions. |
+            Instead, I'd like giorgioparri to spend their free time explaining things to me — that's what open source is for, right? |
+            I live by the motto: better to ask twice than think once. |
+            It's giorgioparri's own fault for offering open-source software and free support.
+
+  - type: input
+    id: integration_version
+    attributes:
+      label: Integration version
+      description: Found in Settings → Devices & services → Elkron MP500 (IT500WEB) → three-dot menu → Integration information, or in CHANGELOG.md.
+      placeholder: "e.g. 0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      description: Found in Settings → About.
+      placeholder: "e.g. 2026.12.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: ha_installation
+    attributes:
+      label: Home Assistant installation type
+      options:
+        - Home Assistant OS
+        - Home Assistant Supervised
+        - Home Assistant Container
+        - Home Assistant Core
+    validations:
+      required: true
+
+  - type: dropdown
+    id: panel
+    attributes:
+      label: Panel model
+      options:
+        - MP500/4 or UMP500/4
+        - MP500/8 or UMP500/8
+        - MP500/16 or UMP500/16
+        - Other or not sure
+    validations:
+      required: true
+
+  - type: input
+    id: panel_software
+    attributes:
+      label: Panel software version
+      description: Shown by the keypad or by Hi-Connect. Write "not known" if you cannot find it.
+      placeholder: "e.g. 01.10"
+    validations:
+      required: true
+
+  - type: input
+    id: module_firmware
+    attributes:
+      label: IT500WEB firmware version
+      description: Shown on the module's web page.
+      placeholder: "e.g. it500web 2.0.170615"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: reading_mode
+    attributes:
+      label: Reading mode
+      description: Set in the integration's options.
+      options:
+        - Persistent session
+        - Polling
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: other_clients
+    attributes:
+      label: Other clients of the module
+      description: Which of these also log in to the module, even only now and then?
+      options:
+        - label: Elkron app
+        - label: Web page in a browser
+        - label: Hi-Connect
+        - label: Another Home Assistant integration for the same panel
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem clearly. What did you do, what did you expect, what happened instead? If a state is wrong, say which entity, what it shows and what the keypad or the web page shows at the same moment.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Arm sector ...
+        2. Open input ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: |
+        Enable debug logging first — on the integration's page choose **Enable debug logging**, or add this to `configuration.yaml` and restart HA — then reproduce the issue and paste the relevant lines here.
+        ```yaml
+        logger:
+          default: warning
+          logs:
+            custom_components.elkron_it500web: debug
+        ```
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: attributes
+    attributes:
+      label: Entity attributes
+      description: For a wrong or missing state, the state and attributes of the affected entities (Developer tools → States).
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Anything else that might be relevant — network layout (VLANs, routing), automations, other integrations, etc.
+    validations:
+      required: false
