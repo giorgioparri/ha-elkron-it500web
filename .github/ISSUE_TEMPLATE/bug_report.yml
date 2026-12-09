@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a problem with the Elkron MP500 (IT500WEB) integration
+description: Report a problem with the Elkron IT500WEB integration
 body:
   - type: markdown
     attributes:
@@ -60,7 +60,7 @@ body:
     id: integration_version
     attributes:
       label: Integration version
-      description: Found in Settings → Devices & services → Elkron MP500 (IT500WEB) → three-dot menu → Integration information, or in CHANGELOG.md.
+      description: Found in Settings → Devices & services → Elkron IT500WEB → three-dot menu → Integration information, or in CHANGELOG.md.
       placeholder: "e.g. 0.1.0"
     validations:
       required: true

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-09
+
+### Changed
+
+- The integration is now called **Elkron IT500WEB**, in Home Assistant and in the Marketplace, so it can no longer be mistaken for another Elkron MP500 integration with the same name. Existing setups keep working and their entries keep the names they already have: nothing to do.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added
@@ -24,5 +30,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Session busy diagnostic sensor, on while the Elkron app, the web page or Hi-Connect holds the module's only session; states are kept for up to 5 minutes while the module is busy, then become unavailable.
 - English and Italian translations of the setup pages and entity names.
 
-[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/giorgioparri/ha-elkron-it500web/releases/tag/v0.1.0

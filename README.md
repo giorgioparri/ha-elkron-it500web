@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/giorgioparri/ha-elkron-it500web/HEAD/images/logo.png" alt="Elkron MP500 (IT500WEB)" width="320">
+  <img src="https://raw.githubusercontent.com/giorgioparri/ha-elkron-it500web/HEAD/images/logo.png" alt="Elkron IT500WEB" width="320">
 </p>
 
-# Elkron MP500 (IT500WEB) for Home Assistant
+# Elkron IT500WEB for Home Assistant
 
 [![GitHub Release](https://img.shields.io/github/v/release/giorgioparri/ha-elkron-it500web?include_prereleases&sort=semver)](https://github.com/giorgioparri/ha-elkron-it500web/releases)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
@@ -63,7 +63,7 @@ Only a hash of the password is stored in Home Assistant, in the form the module 
 ### HACS (custom repository)
 
 1. Click the **Open in HACS** button above, or in HACS open the menu (⋮) → **Custom repositories** and add `https://github.com/giorgioparri/ha-elkron-it500web` with type **Integration**.
-2. Download **Elkron MP500 (IT500WEB)**.
+2. Download **Elkron IT500WEB**.
 3. Restart Home Assistant.
 
 ### Manual
@@ -76,7 +76,7 @@ Only a hash of the password is stored in Home Assistant, in the form the module 
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=elkron_it500web)
 
-Or go to **Settings → Devices & services → Add integration** and search for **Elkron MP500 (IT500WEB)**.
+Or go to **Settings → Devices & services → Add integration** and search for **Elkron IT500WEB**.
 
 The module accepts **one session at a time**: close its web page and the Elkron app before you start, or setup stops with "The module is in use".
 
@@ -93,7 +93,7 @@ The module is identified by its MAC address, so the same module cannot be added 
 
 ### Options
 
-**Settings → Devices & services → Elkron MP500 (IT500WEB) → Configure** opens the same pages: reading mode, polling settings, names, types and sector names. The first page also offers **Read the structure from the panel again**: use it after the installer has added, removed or renamed inputs or sectors. In polling mode the module must be free for the reread to succeed.
+**Settings → Devices & services → Elkron IT500WEB → Configure** opens the same pages: reading mode, polling settings, names, types and sector names. The first page also offers **Read the structure from the panel again**: use it after the installer has added, removed or renamed inputs or sectors. In polling mode the module must be free for the reread to succeed.
 
 If the web page password changes, Home Assistant shows a re-authentication request on the integration and asks for the new password only; the rest of the configuration is kept.
 
@@ -246,7 +246,7 @@ Remove the condition, or change it to `'tamper'` or `'fault'`, to be notified of
 
 ### Debug logging
 
-On **Settings → Devices & services → Elkron MP500 (IT500WEB)**, choose **Enable debug logging**, reproduce the problem, then disable it to download the log. Or add this to `configuration.yaml` and restart:
+On **Settings → Devices & services → Elkron IT500WEB**, choose **Enable debug logging**, reproduce the problem, then disable it to download the log. Or add this to `configuration.yaml` and restart:
 
 ```yaml
 logger:
