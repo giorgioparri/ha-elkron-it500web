@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-09
+
+### Added
+
+- First release: read-only integration for Elkron MP500 alarm panels (MP500/4, MP500/8, MP500/16; UMP500/x in France) through the IT500WEB network module, using its local web interface only — no cloud, no Hi-Connect. Tested on MP500/8 with panel software 01.10 and IT500WEB firmware 2.0.170615.
+- Setup from the UI with the web page username and password (not the panel codes); only a hash of the password is stored. The module is identified by its MAC address.
+- Setup pages to rename every input and sector and to choose each input's type (generic opening, door, window, garage door, motion detector); nothing is guessed from the names.
+- Options with the same pages, plus a reread of the panel structure after the installer changes inputs or sectors.
+- Persistent session mode, the default and recommended one: Home Assistant stays logged in and changes arrive within 4–5 seconds; the Elkron app and the web page cannot log in meanwhile. It reconnects by itself and logs out when Home Assistant stops.
+- Release the module switch (persistent mode only): frees the module for 5 minutes so the Elkron app or the web page can be used, then reconnects by itself.
+- Polling mode, not recommended: a short session at every reading (2–15 s, default 5 s) with an interval of 10–300 s and at least three times the session duration; the app stays usable between readings, but changes arrive late and short events can be missed.
+- One binary sensor per input, with alarm, tamper, exclusion and sector membership as attributes, and one per sector, with its armed state.
+- Panel entity showing disarmed, partly armed or fully armed from the armed sectors; it offers no arm or disarm actions yet.
+- Alarm memory, Tamper and Fault sensors, listing the panel's entries (device, name, description, panel time) as attributes.
+- Panel event entity firing `alarm`, `tamper` or `fault` for every new entry in the panel's lists, for use in automations.
+- Session busy diagnostic sensor, on while the Elkron app, the web page or Hi-Connect holds the module's only session; states are kept for up to 5 minutes while the module is busy, then become unavailable.
+- English and Italian translations of the setup pages and entity names.
+
+[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/giorgioparri/ha-elkron-it500web/releases/tag/v0.1.0
