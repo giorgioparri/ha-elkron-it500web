@@ -219,7 +219,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
-          name: "Elkron MP500 (IT500WEB) ${{ github.ref_name }}"
+          name: "Elkron IT500WEB ${{ github.ref_name }}"
           body_path: release_notes.md
           draft: false
           # Tags carrying a pre-release suffix (v0.1.0-beta.1) are published as
