@@ -47,7 +47,7 @@ The IT500WEB module serves the same web interface on every panel of the MP500 fa
 | Elkron MP500/4 | MP500/4, UMP500/4 | Expected to work, not tested |
 | Elkron MP500/16 | MP500/16, UMP500/16 | Expected to work, not tested |
 
-If you run it on a variant or firmware that is not listed, a report in the [issues](https://github.com/giorgioparri/ha-elkron-it500web/issues) is very welcome, whether it works or not.
+If you run it on a variant or firmware that is not listed, please add a comment to the [compatibility reports](https://github.com/giorgioparri/ha-elkron-it500web/issues/2) issue, whether it works or not.
 
 ## Requirements
 
