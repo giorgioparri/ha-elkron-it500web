@@ -1,0 +1,192 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to the IT500WEB module",
+        "description": "Use the credentials of the module's web page (the user, not the panel codes). Close the web page and the app first: the module accepts one session at a time.",
+        "data": {
+          "host": "Host",
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "host": "IP address or name of the IT500WEB module.",
+          "username": "Web page username.",
+          "password": "Web page password. Only its hash is stored."
+        }
+      },
+      "mode": {
+        "title": "Reading mode",
+        "description": "The module accepts one session at a time, shared with the Elkron app and the web page.\n\n**Persistent session** (recommended): Home Assistant stays connected, as the module's own web page does. Changes arrive 4–5 seconds after they happen. Meanwhile the app and the web page cannot connect: the \"Release the module\" switch frees the module for 5 minutes. Elkron notifications keep arriving.\n\n**Polling** (not recommended): Home Assistant connects for a few seconds at each reading and leaves the module free in between. The module catches up with the panel only while someone is connected, so changes arrive late, sometimes after more than one interval, and a door opened and closed between two readings can go unseen. Alarm memories are not lost: they stay until cleared on the keypad.",
+        "data": {
+          "mode": "Mode"
+        },
+        "data_description": {
+          "mode": "Persistent: changes within 4–5 s, app and web page locked out. Polling: app usable, changes late, short events can be missed."
+        }
+      },
+      "polling": {
+        "title": "Polling settings",
+        "description": "Each reading keeps the module busy for the session duration, plus up to 4 seconds when it is slow to answer: the app and the web page cannot connect meanwhile. A longer session gives the module time to catch up with the panel; below 5 seconds, changes made while nobody was connected are often missed. The interval must be at least three times the session duration: with the current duration, at least {min_interval} seconds.",
+        "data": {
+          "session_duration": "Session duration",
+          "scan_interval": "Reading interval"
+        },
+        "data_description": {
+          "session_duration": "From 2 to 15 seconds.",
+          "scan_interval": "From 10 to 300 seconds, and at least three times the session duration."
+        }
+      },
+      "input_names": {
+        "title": "Input names",
+        "description": "Each field is labelled with the input number and the name stored in the panel. Change the names as you want them in Home Assistant."
+      },
+      "input_types": {
+        "title": "Input types",
+        "description": "Choose what each input is. The type sets the icon and the state wording (open/closed, detected/clear)."
+      },
+      "sectors": {
+        "title": "Sector names",
+        "description": "Each field is labelled with the sector number and the name stored in the panel."
+      },
+      "reauth_confirm": {
+        "title": "Update the password",
+        "description": "The module refused the stored credentials for user {username}. Enter the current web page password.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the module.",
+      "invalid_auth": "Username or password refused.",
+      "panel_busy": "The module is in use by the web page, the app or Hi-Connect. Close them and try again.",
+      "unknown": "Unexpected answer from the module.",
+      "interval_too_short": "The interval must be at least three times the session duration: {min_interval} seconds or more."
+    },
+    "abort": {
+      "already_configured": "This module is already configured.",
+      "reauth_successful": "Password updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "description": "Reading mode, and whether to read the panel structure again (after the installer changed inputs or sectors). The next pages show the polling settings (polling only), names and types.",
+        "data": {
+          "mode": "Mode",
+          "reread_structure": "Read the structure from the panel again"
+        },
+        "data_description": {
+          "mode": "Persistent: changes within 4–5 s, app and web page locked out. Polling: app usable, changes late, short events can be missed.",
+          "reread_structure": "In polling mode the module must be free."
+        }
+      },
+      "polling": {
+        "title": "Polling settings",
+        "description": "Each reading keeps the module busy for the session duration, plus up to 4 seconds when it is slow to answer: the app and the web page cannot connect meanwhile. A longer session gives the module time to catch up with the panel; below 5 seconds, changes made while nobody was connected are often missed. The interval must be at least three times the session duration: with the current duration, at least {min_interval} seconds.",
+        "data": {
+          "session_duration": "Session duration",
+          "scan_interval": "Reading interval"
+        },
+        "data_description": {
+          "session_duration": "From 2 to 15 seconds.",
+          "scan_interval": "From 10 to 300 seconds, and at least three times the session duration."
+        }
+      },
+      "input_names": {
+        "title": "Input names",
+        "description": "Each field is labelled with the input number and the name stored in the panel. Change the names as you want them in Home Assistant."
+      },
+      "input_types": {
+        "title": "Input types",
+        "description": "Choose what each input is. The type sets the icon and the state wording (open/closed, detected/clear)."
+      },
+      "sectors": {
+        "title": "Sector names",
+        "description": "Each field is labelled with the sector number and the name stored in the panel."
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the module.",
+      "invalid_auth": "Username or password refused.",
+      "panel_busy": "The module is in use by the web page, the app or Hi-Connect. Close them and try again.",
+      "unknown": "Unexpected answer from the module.",
+      "interval_too_short": "The interval must be at least three times the session duration: {min_interval} seconds or more."
+    }
+  },
+  "selector": {
+    "input_type": {
+      "options": {
+        "opening": "Generic opening",
+        "door": "Door",
+        "window": "Window",
+        "garage_door": "Garage door",
+        "motion": "Motion detector"
+      }
+    },
+    "mode": {
+      "options": {
+        "persistent": "Persistent session (recommended: changes within 4–5 s, app locked out)",
+        "polling": "Polling (app usable, changes late, not recommended)"
+      }
+    }
+  },
+  "entity": {
+    "alarm_control_panel": {
+      "panel": {
+        "name": "Panel"
+      }
+    },
+    "binary_sensor": {
+      "alarm_memory": {
+        "name": "Alarm memory",
+        "state": {
+          "off": "No alarm",
+          "on": "Alarm in memory"
+        }
+      },
+      "fault": {
+        "name": "Fault",
+        "state": {
+          "off": "No fault",
+          "on": "Fault present"
+        }
+      },
+      "session_busy": {
+        "name": "Session busy",
+        "state": {
+          "off": "Free",
+          "on": "In use"
+        }
+      },
+      "tamper": {
+        "name": "Tamper",
+        "state": {
+          "off": "No tamper",
+          "on": "Tamper detected"
+        }
+      }
+    },
+    "event": {
+      "panel_event": {
+        "name": "Panel event",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "alarm": "Alarm",
+              "tamper": "Tamper",
+              "fault": "Fault"
+            }
+          }
+        }
+      }
+    },
+    "switch": {
+      "release": {
+        "name": "Release the module"
+      }
+    }
+  }
+}
