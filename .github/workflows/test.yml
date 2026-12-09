@@ -1,0 +1,30 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run test suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          # 3.14, the version Home Assistant 2026.3 and later run on.
+          python-version-file: .python-version
+      # api.py and model.py need no Home Assistant: the API tests only need
+      # aiohttp, for the client and for the fake panel they run against.
+      - name: Install aiohttp
+        run: pip install aiohttp
+      - name: Run model tests
+        run: python tests/test_model.py
+      - name: Run API tests
+        run: python tests/test_api.py
