@@ -240,7 +240,7 @@ Remove the condition, or change it to `'tamper'` or `'fault'`, to be notified of
 - **Entries present at startup fire no event.** When Home Assistant starts, the entries already in the panel's lists are taken as known: the Alarm memory, Tamper and Fault sensors report them, but the Panel event does not fire for them.
 - **`panel_time` comes from the panel clock**, which may be wrong (for example back at its factory date after a power loss). Use the time of the Home Assistant event when the exact moment matters.
 - **Descriptions are in the module's language.** The `description` fields come from the module as they are, in the language set on the IT500WEB.
-- **Interface languages.** The setup pages and entity names are translated into English and Italian only for now.
+- **Interface languages.** The setup pages and entity names are translated into English, French, German and Italian. Home Assistant falls back to English for any other language.
 
 ## Troubleshooting
 

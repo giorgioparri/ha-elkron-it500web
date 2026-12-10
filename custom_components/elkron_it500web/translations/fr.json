@@ -1,0 +1,192 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connexion au module IT500WEB",
+        "description": "Utilisez les identifiants de la page web du module (l'utilisateur, pas les codes de la centrale). Fermez d'abord la page web et l'application : le module n'accepte qu'une session à la fois.",
+        "data": {
+          "host": "Hôte",
+          "username": "Nom d'utilisateur",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "host": "Adresse IP ou nom du module IT500WEB.",
+          "username": "Nom d'utilisateur de la page web.",
+          "password": "Mot de passe de la page web. Seul son hachage est enregistré."
+        }
+      },
+      "mode": {
+        "title": "Mode de lecture",
+        "description": "Le module n'accepte qu'une session à la fois, partagée avec l'application Elkron et la page web.\n\n**Session persistante** (recommandée) : Home Assistant reste connecté, comme la page web du module. Les changements arrivent 4 à 5 secondes après s'être produits. Pendant ce temps, l'application et la page web ne peuvent pas se connecter : l'interrupteur « Libérer le module » libère le module pendant 5 minutes. Les notifications Elkron continuent d'arriver.\n\n**Interrogation périodique** (déconseillée) : Home Assistant se connecte quelques secondes à chaque lecture et laisse le module libre entre deux lectures. Le module ne se met à jour depuis la centrale que lorsque quelqu'un est connecté : les changements arrivent donc en retard, parfois après plus d'un intervalle, et une porte ouverte puis refermée entre deux lectures peut passer inaperçue. Les mémoires d'alarme, elles, ne sont pas perdues : elles restent jusqu'à leur effacement au clavier.",
+        "data": {
+          "mode": "Mode"
+        },
+        "data_description": {
+          "mode": "Persistante : changements en 4 à 5 s, application et page web bloquées. Interrogation : application utilisable, changements en retard, les événements brefs peuvent échapper."
+        }
+      },
+      "polling": {
+        "title": "Réglages de l'interrogation périodique",
+        "description": "Chaque lecture occupe le module pendant la durée de la session, plus jusqu'à 4 secondes lorsqu'il répond lentement : pendant ce temps, l'application et la page web ne peuvent pas se connecter. Une session plus longue laisse au module le temps de se mettre à jour depuis la centrale ; en dessous de 5 secondes, les changements survenus pendant que personne n'était connecté échappent souvent. L'intervalle doit être au moins le triple de la durée de la session : avec la durée actuelle, au moins {min_interval} secondes.",
+        "data": {
+          "session_duration": "Durée de la session",
+          "scan_interval": "Intervalle de lecture"
+        },
+        "data_description": {
+          "session_duration": "De 2 à 15 secondes.",
+          "scan_interval": "De 10 à 300 secondes, et au moins le triple de la durée de la session."
+        }
+      },
+      "input_names": {
+        "title": "Noms des entrées",
+        "description": "Chaque champ indique le numéro de l'entrée et le nom enregistré dans la centrale. Modifiez les noms comme vous les voulez dans Home Assistant."
+      },
+      "input_types": {
+        "title": "Types des entrées",
+        "description": "Choisissez ce qu'est chaque entrée. Le type détermine l'icône et les termes de l'état (ouvert/fermé, détecté ou non)."
+      },
+      "sectors": {
+        "title": "Noms des secteurs",
+        "description": "Chaque champ indique le numéro du secteur et le nom enregistré dans la centrale."
+      },
+      "reauth_confirm": {
+        "title": "Mettre à jour le mot de passe",
+        "description": "Le module a refusé les identifiants enregistrés pour l'utilisateur {username}. Saisissez le mot de passe actuel de la page web.",
+        "data": {
+          "password": "Mot de passe"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de joindre le module.",
+      "invalid_auth": "Nom d'utilisateur ou mot de passe refusé.",
+      "panel_busy": "Le module est utilisé par la page web, l'application ou Hi-Connect. Fermez-les et réessayez.",
+      "unknown": "Réponse inattendue du module.",
+      "interval_too_short": "L'intervalle doit être au moins le triple de la durée de la session : {min_interval} secondes ou plus."
+    },
+    "abort": {
+      "already_configured": "Ce module est déjà configuré.",
+      "reauth_successful": "Mot de passe mis à jour."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "description": "Mode de lecture, et s'il faut relire la structure depuis la centrale (après que l'installateur a modifié des entrées ou des secteurs). Les pages suivantes affichent les réglages de l'interrogation (en interrogation seulement), les noms et les types.",
+        "data": {
+          "mode": "Mode",
+          "reread_structure": "Relire la structure depuis la centrale"
+        },
+        "data_description": {
+          "mode": "Persistante : changements en 4 à 5 s, application et page web bloquées. Interrogation : application utilisable, changements en retard, les événements brefs peuvent échapper.",
+          "reread_structure": "En mode interrogation, le module doit être libre."
+        }
+      },
+      "polling": {
+        "title": "Réglages de l'interrogation périodique",
+        "description": "Chaque lecture occupe le module pendant la durée de la session, plus jusqu'à 4 secondes lorsqu'il répond lentement : pendant ce temps, l'application et la page web ne peuvent pas se connecter. Une session plus longue laisse au module le temps de se mettre à jour depuis la centrale ; en dessous de 5 secondes, les changements survenus pendant que personne n'était connecté échappent souvent. L'intervalle doit être au moins le triple de la durée de la session : avec la durée actuelle, au moins {min_interval} secondes.",
+        "data": {
+          "session_duration": "Durée de la session",
+          "scan_interval": "Intervalle de lecture"
+        },
+        "data_description": {
+          "session_duration": "De 2 à 15 secondes.",
+          "scan_interval": "De 10 à 300 secondes, et au moins le triple de la durée de la session."
+        }
+      },
+      "input_names": {
+        "title": "Noms des entrées",
+        "description": "Chaque champ indique le numéro de l'entrée et le nom enregistré dans la centrale. Modifiez les noms comme vous les voulez dans Home Assistant."
+      },
+      "input_types": {
+        "title": "Types des entrées",
+        "description": "Choisissez ce qu'est chaque entrée. Le type détermine l'icône et les termes de l'état (ouvert/fermé, détecté ou non)."
+      },
+      "sectors": {
+        "title": "Noms des secteurs",
+        "description": "Chaque champ indique le numéro du secteur et le nom enregistré dans la centrale."
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de joindre le module.",
+      "invalid_auth": "Nom d'utilisateur ou mot de passe refusé.",
+      "panel_busy": "Le module est utilisé par la page web, l'application ou Hi-Connect. Fermez-les et réessayez.",
+      "unknown": "Réponse inattendue du module.",
+      "interval_too_short": "L'intervalle doit être au moins le triple de la durée de la session : {min_interval} secondes ou plus."
+    }
+  },
+  "selector": {
+    "input_type": {
+      "options": {
+        "opening": "Ouverture générique",
+        "door": "Porte",
+        "window": "Fenêtre",
+        "garage_door": "Porte de garage",
+        "motion": "Détecteur de mouvement"
+      }
+    },
+    "mode": {
+      "options": {
+        "persistent": "Session persistante (recommandée : changements en 4 à 5 s, application bloquée)",
+        "polling": "Interrogation périodique (application utilisable, changements en retard, déconseillée)"
+      }
+    }
+  },
+  "entity": {
+    "alarm_control_panel": {
+      "panel": {
+        "name": "Centrale"
+      }
+    },
+    "binary_sensor": {
+      "alarm_memory": {
+        "name": "Mémoire d'alarme",
+        "state": {
+          "off": "Aucune alarme",
+          "on": "Alarme en mémoire"
+        }
+      },
+      "fault": {
+        "name": "Défaut",
+        "state": {
+          "off": "Aucun défaut",
+          "on": "Défaut présent"
+        }
+      },
+      "session_busy": {
+        "name": "Session occupée",
+        "state": {
+          "off": "Libre",
+          "on": "Utilisée"
+        }
+      },
+      "tamper": {
+        "name": "Autoprotection",
+        "state": {
+          "off": "Aucune autoprotection",
+          "on": "Autoprotection détectée"
+        }
+      }
+    },
+    "event": {
+      "panel_event": {
+        "name": "Événement de la centrale",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "alarm": "Alarme",
+              "tamper": "Autoprotection",
+              "fault": "Défaut"
+            }
+          }
+        }
+      }
+    },
+    "switch": {
+      "release": {
+        "name": "Libérer le module"
+      }
+    }
+  }
+}
