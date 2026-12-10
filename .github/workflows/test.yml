@@ -28,3 +28,6 @@ jobs:
         run: python tests/test_model.py
       - name: Run API tests
         run: python tests/test_api.py
+      # Plain JSON checks against en.json, no dependency needed.
+      - name: Run translation tests
+        run: python tests/test_translations.py

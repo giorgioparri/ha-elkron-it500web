@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-10
+
+### Added
+
+- French and German translations of the setup pages, options and entity names. Home Assistant picks them up from its own language setting: nothing to do.
+
 ## [0.1.1] - 2026-12-09
 
 ### Changed
@@ -30,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Session busy diagnostic sensor, on while the Elkron app, the web page or Hi-Connect holds the module's only session; states are kept for up to 5 minutes while the module is busy, then become unavailable.
 - English and Italian translations of the setup pages and entity names.
 
-[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/giorgioparri/ha-elkron-it500web/releases/tag/v0.1.0

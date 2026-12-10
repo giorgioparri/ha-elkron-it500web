@@ -1,0 +1,192 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mit dem IT500WEB-Modul verbinden",
+        "description": "Verwende die Zugangsdaten der Weboberfläche des Moduls (den Benutzer, nicht die Codes der Zentrale). Schließe vorher die Weboberfläche und die App: Das Modul akzeptiert nur eine Sitzung gleichzeitig.",
+        "data": {
+          "host": "Host",
+          "username": "Benutzername",
+          "password": "Passwort"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Name des IT500WEB-Moduls.",
+          "username": "Benutzername der Weboberfläche.",
+          "password": "Passwort der Weboberfläche. Gespeichert wird nur sein Hash."
+        }
+      },
+      "mode": {
+        "title": "Lesemodus",
+        "description": "Das Modul akzeptiert nur eine Sitzung gleichzeitig, die es mit der Elkron-App und der Weboberfläche teilt.\n\n**Dauerhafte Sitzung** (empfohlen): Home Assistant bleibt verbunden, wie die Weboberfläche des Moduls. Änderungen kommen 4–5 Sekunden nach ihrem Eintreten an. In dieser Zeit können sich App und Weboberfläche nicht verbinden: Der Schalter „Modul freigeben“ gibt das Modul für 5 Minuten frei. Elkron-Benachrichtigungen kommen weiterhin an.\n\n**Abfrage** (nicht empfohlen): Home Assistant verbindet sich bei jeder Abfrage für einige Sekunden und lässt das Modul dazwischen frei. Das Modul gleicht sich nur mit der Zentrale ab, solange jemand verbunden ist. Änderungen kommen daher verspätet an, manchmal erst nach mehr als einem Intervall, und eine Tür, die zwischen zwei Abfragen geöffnet und wieder geschlossen wird, kann unbemerkt bleiben. Alarmspeicher gehen dagegen nicht verloren: Sie bleiben, bis sie am Bedienteil gelöscht werden.",
+        "data": {
+          "mode": "Modus"
+        },
+        "data_description": {
+          "mode": "Dauerhaft: Änderungen innerhalb von 4–5 s, App und Weboberfläche gesperrt. Abfrage: App nutzbar, Änderungen verspätet, kurze Ereignisse können entgehen."
+        }
+      },
+      "polling": {
+        "title": "Abfrageeinstellungen",
+        "description": "Jede Abfrage belegt das Modul für die Dauer der Sitzung, plus bis zu 4 Sekunden, wenn es langsam antwortet: In dieser Zeit können sich App und Weboberfläche nicht verbinden. Eine längere Sitzung gibt dem Modul Zeit, sich mit der Zentrale abzugleichen; unter 5 Sekunden entgehen Änderungen, die eintraten, während niemand verbunden war, häufig. Das Intervall muss mindestens das Dreifache der Sitzungsdauer betragen: bei der aktuellen Dauer mindestens {min_interval} Sekunden.",
+        "data": {
+          "session_duration": "Sitzungsdauer",
+          "scan_interval": "Abfrageintervall"
+        },
+        "data_description": {
+          "session_duration": "Von 2 bis 15 Sekunden.",
+          "scan_interval": "Von 10 bis 300 Sekunden und mindestens das Dreifache der Sitzungsdauer."
+        }
+      },
+      "input_names": {
+        "title": "Namen der Eingänge",
+        "description": "Jedes Feld zeigt die Nummer des Eingangs und den in der Zentrale gespeicherten Namen. Ändere die Namen so, wie du sie in Home Assistant haben möchtest."
+      },
+      "input_types": {
+        "title": "Typen der Eingänge",
+        "description": "Wähle, was jeder Eingang ist. Der Typ bestimmt das Symbol und die Zustandsbezeichnung (offen/geschlossen, erkannt/nicht erkannt)."
+      },
+      "sectors": {
+        "title": "Namen der Bereiche",
+        "description": "Jedes Feld zeigt die Nummer des Bereichs und den in der Zentrale gespeicherten Namen."
+      },
+      "reauth_confirm": {
+        "title": "Passwort aktualisieren",
+        "description": "Das Modul hat die gespeicherten Zugangsdaten für den Benutzer {username} abgelehnt. Gib das aktuelle Passwort der Weboberfläche ein.",
+        "data": {
+          "password": "Passwort"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Das Modul ist nicht erreichbar.",
+      "invalid_auth": "Benutzername oder Passwort abgelehnt.",
+      "panel_busy": "Das Modul wird von der Weboberfläche, der App oder Hi-Connect verwendet. Schließe sie und versuche es erneut.",
+      "unknown": "Unerwartete Antwort des Moduls.",
+      "interval_too_short": "Das Intervall muss mindestens das Dreifache der Sitzungsdauer betragen: {min_interval} Sekunden oder mehr."
+    },
+    "abort": {
+      "already_configured": "Dieses Modul ist bereits eingerichtet.",
+      "reauth_successful": "Passwort aktualisiert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen",
+        "description": "Lesemodus und ob die Struktur erneut aus der Zentrale gelesen werden soll (nachdem der Installateur Eingänge oder Bereiche geändert hat). Die folgenden Seiten zeigen die Abfrageeinstellungen (nur im Abfragemodus), die Namen und die Typen.",
+        "data": {
+          "mode": "Modus",
+          "reread_structure": "Struktur erneut aus der Zentrale lesen"
+        },
+        "data_description": {
+          "mode": "Dauerhaft: Änderungen innerhalb von 4–5 s, App und Weboberfläche gesperrt. Abfrage: App nutzbar, Änderungen verspätet, kurze Ereignisse können entgehen.",
+          "reread_structure": "Im Abfragemodus muss das Modul frei sein."
+        }
+      },
+      "polling": {
+        "title": "Abfrageeinstellungen",
+        "description": "Jede Abfrage belegt das Modul für die Dauer der Sitzung, plus bis zu 4 Sekunden, wenn es langsam antwortet: In dieser Zeit können sich App und Weboberfläche nicht verbinden. Eine längere Sitzung gibt dem Modul Zeit, sich mit der Zentrale abzugleichen; unter 5 Sekunden entgehen Änderungen, die eintraten, während niemand verbunden war, häufig. Das Intervall muss mindestens das Dreifache der Sitzungsdauer betragen: bei der aktuellen Dauer mindestens {min_interval} Sekunden.",
+        "data": {
+          "session_duration": "Sitzungsdauer",
+          "scan_interval": "Abfrageintervall"
+        },
+        "data_description": {
+          "session_duration": "Von 2 bis 15 Sekunden.",
+          "scan_interval": "Von 10 bis 300 Sekunden und mindestens das Dreifache der Sitzungsdauer."
+        }
+      },
+      "input_names": {
+        "title": "Namen der Eingänge",
+        "description": "Jedes Feld zeigt die Nummer des Eingangs und den in der Zentrale gespeicherten Namen. Ändere die Namen so, wie du sie in Home Assistant haben möchtest."
+      },
+      "input_types": {
+        "title": "Typen der Eingänge",
+        "description": "Wähle, was jeder Eingang ist. Der Typ bestimmt das Symbol und die Zustandsbezeichnung (offen/geschlossen, erkannt/nicht erkannt)."
+      },
+      "sectors": {
+        "title": "Namen der Bereiche",
+        "description": "Jedes Feld zeigt die Nummer des Bereichs und den in der Zentrale gespeicherten Namen."
+      }
+    },
+    "error": {
+      "cannot_connect": "Das Modul ist nicht erreichbar.",
+      "invalid_auth": "Benutzername oder Passwort abgelehnt.",
+      "panel_busy": "Das Modul wird von der Weboberfläche, der App oder Hi-Connect verwendet. Schließe sie und versuche es erneut.",
+      "unknown": "Unerwartete Antwort des Moduls.",
+      "interval_too_short": "Das Intervall muss mindestens das Dreifache der Sitzungsdauer betragen: {min_interval} Sekunden oder mehr."
+    }
+  },
+  "selector": {
+    "input_type": {
+      "options": {
+        "opening": "Allgemeine Öffnung",
+        "door": "Tür",
+        "window": "Fenster",
+        "garage_door": "Garagentor",
+        "motion": "Bewegungsmelder"
+      }
+    },
+    "mode": {
+      "options": {
+        "persistent": "Dauerhafte Sitzung (empfohlen: Änderungen innerhalb von 4–5 s, App gesperrt)",
+        "polling": "Abfrage (App nutzbar, Änderungen verspätet, nicht empfohlen)"
+      }
+    }
+  },
+  "entity": {
+    "alarm_control_panel": {
+      "panel": {
+        "name": "Zentrale"
+      }
+    },
+    "binary_sensor": {
+      "alarm_memory": {
+        "name": "Alarmspeicher",
+        "state": {
+          "off": "Kein Alarm",
+          "on": "Alarm gespeichert"
+        }
+      },
+      "fault": {
+        "name": "Störung",
+        "state": {
+          "off": "Keine Störung",
+          "on": "Störung vorhanden"
+        }
+      },
+      "session_busy": {
+        "name": "Sitzung belegt",
+        "state": {
+          "off": "Frei",
+          "on": "Belegt"
+        }
+      },
+      "tamper": {
+        "name": "Sabotage",
+        "state": {
+          "off": "Keine Sabotage",
+          "on": "Sabotage erkannt"
+        }
+      }
+    },
+    "event": {
+      "panel_event": {
+        "name": "Ereignis der Zentrale",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "alarm": "Alarm",
+              "tamper": "Sabotage",
+              "fault": "Störung"
+            }
+          }
+        }
+      }
+    },
+    "switch": {
+      "release": {
+        "name": "Modul freigeben"
+      }
+    }
+  }
+}
