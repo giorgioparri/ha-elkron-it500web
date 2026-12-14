@@ -5,7 +5,7 @@
 # Elkron IT500WEB for Home Assistant
 
 [![GitHub Release](https://img.shields.io/github/v/release/giorgioparri/ha-elkron-it500web?include_prereleases&sort=semver)](https://github.com/giorgioparri/ha-elkron-it500web/releases)
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-41BDF5.svg)](https://www.home-assistant.io/)
 [![Validate](https://img.shields.io/github/actions/workflow/status/giorgioparri/ha-elkron-it500web/validate.yml?branch=main&label=validate)](https://github.com/giorgioparri/ha-elkron-it500web/actions/workflows/validate.yml)
 [![License](https://img.shields.io/github/license/giorgioparri/ha-elkron-it500web)](https://github.com/giorgioparri/ha-elkron-it500web/blob/main/LICENSE)
@@ -60,11 +60,19 @@ Only a hash of the password is stored in Home Assistant, in the form the module 
 
 ## Installation
 
-### HACS (custom repository)
+### From the Marketplace (Home Assistant 2026.11 or later)
 
-1. Click the **Open in HACS** button above, or in HACS open the menu (⋮) → **Custom repositories** and add `https://github.com/giorgioparri/ha-elkron-it500web` with type **Integration**.
-2. Download **Elkron IT500WEB**.
-3. Restart Home Assistant.
+Since Home Assistant 2026.11 HACS is built in, as the Marketplace.
+
+1. Open **Settings → Marketplace**, search for **Elkron IT500WEB** and open its page, or use the **Open in HACS** button above.
+2. Choose **Install**. If Home Assistant needs a restart, a repair says so.
+
+### With HACS (Home Assistant 2026.3 to 2026.10)
+
+1. In HACS search for **Elkron IT500WEB** and download it, or use the **Open in HACS** button above.
+2. Restart Home Assistant.
+
+If the search does not find it, add the repository by hand: in the Marketplace choose **Add from link** and paste `https://github.com/giorgioparri/ha-elkron-it500web`; in HACS open the menu (⋮), choose **Custom repositories** and add the same address with type **Integration**.
 
 ### Manual
 
