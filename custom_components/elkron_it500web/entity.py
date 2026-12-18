@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_FIRMWARE, CONF_MODEL, DOMAIN, ENTITY_PREFIX
 from .coordinator import ElkronCoordinator
+
+
+def unique_id(entry: ConfigEntry, key: str) -> str:
+    return f"{entry.unique_id or entry.entry_id}_{key}"
 
 
 class ElkronEntity(CoordinatorEntity[ElkronCoordinator]):
@@ -18,7 +23,7 @@ class ElkronEntity(CoordinatorEntity[ElkronCoordinator]):
         super().__init__(coordinator)
         entry = coordinator.config_entry
         mac = entry.unique_id or entry.entry_id
-        self._attr_unique_id = f"{mac}_{key}"
+        self._attr_unique_id = unique_id(entry, key)
         # Only a suggestion: Home Assistant uses it the first time the entity is
         # registered, and the user can rename it afterwards.
         self.entity_id = f"{domain}.{ENTITY_PREFIX}_{key}"

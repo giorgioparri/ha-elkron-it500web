@@ -26,7 +26,7 @@ import importlib.util
 import json
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from aiohttp import ClientSession, DummyCookieJar, web
@@ -124,6 +124,9 @@ class FakePanel:
         self.level = -1  # authlevel of the session
         self.clock = dict(CLOCK)
         self.history_delay = 0.0
+        # Hours the panel moves its own clock right after each setctime, as its
+        # automatic daylight saving does when a write crosses a change of season.
+        self.season_shifts = []
         self.content_types = {}  # path -> Content-Type of the last POST
 
     def expire(self):
@@ -181,6 +184,9 @@ class FakePanel:
         self.content_types["setctime"] = request.headers.get("Content-Type")
         self.leveled(request, 4)
         self.clock = json.loads(await request.text())
+        if self.season_shifts:
+            shifted = model.panel_time(self.clock) + timedelta(hours=self.season_shifts.pop(0))
+            self.clock = model.clock_body(shifted)
         return ack("/spweco/setctime.cgi")
 
     async def history(self, request):
@@ -757,6 +763,30 @@ def test_set_clock():
     assert clock == when
     calls = panel.calls
     assert calls.index("access") < calls.index("setctime") < calls.index("getctime")
+    assert calls.count("setctime") == 1
+    assert panel.session is None
+
+
+def test_set_clock_writes_again_after_a_season_change():
+    # After a reset the panel believes it is in summer: the first write to a
+    # winter date is followed by its own change back to standard time.
+    panel = FakePanel()
+    panel.season_shifts = [-1]
+    when = datetime(2026, 12, 18, 21, 35, 28)
+    clock = run(panel, lambda c: c.set_clock(CODE, when))
+    assert clock == when
+    assert panel.calls.count("setctime") == 2
+    assert panel.calls.count("access") == 1
+    assert panel.session is None
+
+
+def test_set_clock_writes_again_only_once():
+    panel = FakePanel()
+    panel.season_shifts = [-1, -1]
+    when = datetime(2026, 12, 18, 21, 35, 28)
+    clock = run(panel, lambda c: c.set_clock(CODE, when))
+    assert clock == when - timedelta(hours=1)
+    assert panel.calls.count("setctime") == 2
     assert panel.session is None
 
 

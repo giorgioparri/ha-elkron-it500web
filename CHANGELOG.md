@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Actions that use the user code, typed for each call and never stored: **Read panel clock**, **Synchronise panel clock** (to Home Assistant's local time) and **Get event history** (last 1, 7, 30, 90 or 365 days, returned as a response). An accepted code can add a "valid code" entry to the panel's history; a wrong code is never retried.
 - Diagnostic sensors **Panel clock** and **Clock offset**, updated by those actions and kept across restarts.
 - A repair when the panel clock is more than 5 minutes off: it asks for the user code and sets the clock. The panel loses its time when both mains and battery are disconnected.
+- The clock synchronisation writes the clock a second time when the panel moves it right after the first write, as its automatic daylight saving does after a reset.
+
+### Fixed
+
+- Polling mode: the **Release the module** switch left over from persistent mode is removed instead of staying unavailable.
 
 ## [0.1.2] - 2026-12-10
 

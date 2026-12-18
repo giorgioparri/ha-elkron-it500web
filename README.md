@@ -237,6 +237,8 @@ Good to know:
 - **A wrong code is sent once and never retried.** After several wrong codes the panel locks the access for a while; the action says for how long.
 - **Persistent mode**: during an action the states pause for a couple of seconds while Home Assistant reconnects.
 - **A code written in a script or automation is stored there.** The integration keeps none, but Home Assistant keeps whatever you put in your own YAML.
+- **Developer tools remember the code.** The Actions page keeps in the browser what you last typed for each action, the code included. Clear the field after use, or use the repair below.
+- **The panel follows daylight saving time by itself** when the installer enabled it. After a reset it believes it is summer, so right after a clock write in winter it moves its clock back by an hour (forward in the opposite case). The synchronisation reads the clock back and, when it moved, writes it once more. From the keypad or the web page, set the time twice.
 
 **Wrong panel clock.** When a reading finds the panel clock more than 5 minutes away from Home Assistant's, a repair appears in **Settings → System → Repairs**. Opening it asks for the user code and sets the panel clock; the repair goes away once the clock is right. The panel loses its time when both mains and battery are disconnected. While the clock is wrong, the history period is counted from the wrong date: recent events show up only with a long period (365 days).
 

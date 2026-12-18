@@ -43,10 +43,11 @@ import asyncio
 import hashlib
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import aiohttp
 
@@ -81,6 +82,12 @@ CODE_LEVEL = 2
 # refreshes the session every few seconds meanwhile.
 HISTORY_TIMEOUT = 180.0
 HISTORY_REFRESH_EVERY = 5.0
+# The panel changes daylight saving time by itself. Right after a reset it
+# believes it is in summer, so the first write to a winter date is followed
+# by its own change back by an hour (and the other way round). A second write
+# then holds. A clock read back further than this from what was written is
+# written once more.
+CLOCK_RECHECK = timedelta(minutes=1)
 
 # Seconds between the login and the first read of an open session: later
 # changes arrive while it stays open anyway.
@@ -433,13 +440,24 @@ class It500WebClient:
 
     async def set_clock(self, code: str, when: datetime) -> datetime:
         """Set the panel clock to when (naive, the panel's local time); returns it read back."""
-        body = clock_body(when)
+        clock_body(when)  # refuse an out-of-range date before any request
+        started = time.monotonic()
 
-        async def operation() -> datetime:
-            payload = await self._request("POST", SET_CLOCK, body, as_json=True)
+        async def write() -> datetime:
+            now = when + timedelta(seconds=time.monotonic() - started)
+            payload = await self._request("POST", SET_CLOCK, clock_body(now), as_json=True)
             if payload.get("result") != "ACK":
                 raise It500WebError(f"{SET_CLOCK}: {payload.get('result')}")
-            return await self._get_clock()
+            return now
+
+        async def operation() -> datetime:
+            written = await write()
+            clock = await self._get_clock()
+            if abs(clock - written) > CLOCK_RECHECK:
+                _LOGGER.debug("Panel clock moved by itself after the write: writing again")
+                await write()
+                clock = await self._get_clock()
+            return clock
 
         return await self.with_code(code, operation)
 
