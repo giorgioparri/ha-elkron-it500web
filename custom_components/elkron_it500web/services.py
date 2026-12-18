@@ -6,7 +6,7 @@ code can add a "valid code" entry to the panel's own history.
 
 from __future__ import annotations
 
-import voluptuous as vol
+import probatio as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError

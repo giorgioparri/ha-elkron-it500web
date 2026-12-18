@@ -6,7 +6,7 @@
 
 [![GitHub Release](https://img.shields.io/github/v/release/giorgioparri/ha-elkron-it500web?include_prereleases&sort=semver)](https://github.com/giorgioparri/ha-elkron-it500web/releases)
 [![HACS Default](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-41BDF5.svg)](https://www.home-assistant.io/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.9%2B-41BDF5.svg)](https://www.home-assistant.io/)
 [![Validate](https://img.shields.io/github/actions/workflow/status/giorgioparri/ha-elkron-it500web/validate.yml?branch=main&label=validate)](https://github.com/giorgioparri/ha-elkron-it500web/actions/workflows/validate.yml)
 [![License](https://img.shields.io/github/license/giorgioparri/ha-elkron-it500web)](https://github.com/giorgioparri/ha-elkron-it500web/blob/main/LICENSE)
 
@@ -53,7 +53,7 @@ If you run it on a variant or firmware that is not listed, please add a comment 
 
 ## Requirements
 
-- Home Assistant 2026.3 or later.
+- Home Assistant 2026.9 or later.
 - An IT500WEB module installed on the panel and configured, so that its web page opens from a browser.
 - **Network reach.** The module only answers devices on its own network (subnet/VLAN). Home Assistant must sit on that network, or be routed to it in a way the module accepts. If the web page opens from a computer next to Home Assistant but the integration cannot connect, this is the first thing to check.
 - **The web page credentials**: the username and password you use to log in to the module's web page. These are *not* the panel codes (User, Master, Technician) you type on the keypad: reading the panel needs no code. A few actions ask for the user code each time they run; see [Actions with the user code](#actions-with-the-user-code).
@@ -69,7 +69,7 @@ Since Home Assistant 2026.11 HACS is built in, as the Marketplace.
 1. Open **Settings → Marketplace**, search for **Elkron IT500WEB** and open its page, or use the **Open in HACS** button above.
 2. Choose **Install**. If Home Assistant needs a restart, a repair says so.
 
-### With HACS (Home Assistant 2026.3 to 2026.10)
+### With HACS (Home Assistant 2026.9 to 2026.10)
 
 1. In HACS search for **Elkron IT500WEB** and download it, or use the **Open in HACS** button above.
 2. Restart Home Assistant.

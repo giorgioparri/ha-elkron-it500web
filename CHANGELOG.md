@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A repair when the panel clock is more than 5 minutes off: it asks for the user code and sets the clock. The panel loses its time when both mains and battery are disconnected.
 - The clock synchronisation writes the clock a second time when the panel moves it right after the first write, as its automatic daylight saving does after a reset.
 
+### Changed
+
+- Requires Home Assistant 2026.9 or later. On an older version, update Home Assistant first or stay on 0.1.2.
+
 ### Fixed
 
 - Polling mode: the **Release the module** switch left over from persistent mode is removed instead of staying unavailable.

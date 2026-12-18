@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-import voluptuous as vol
+import probatio as vol
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
