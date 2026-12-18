@@ -131,6 +131,15 @@
         "persistent": "Persistent session (recommended: changes within 4–5 s, app locked out)",
         "polling": "Polling (app usable, changes late, not recommended)"
       }
+    },
+    "period": {
+      "options": {
+        "1": "Last day",
+        "7": "Last 7 days",
+        "30": "Last 30 days",
+        "90": "Last 90 days",
+        "365": "Last year"
+      }
     }
   },
   "entity": {
@@ -186,6 +195,116 @@
     "switch": {
       "release": {
         "name": "Release the module"
+      }
+    },
+    "sensor": {
+      "panel_clock": {
+        "name": "Panel clock"
+      },
+      "clock_offset": {
+        "name": "Clock offset"
+      }
+    }
+  },
+  "services": {
+    "read_panel_clock": {
+      "name": "Read panel clock",
+      "description": "Reads the panel clock with the user code and updates the clock sensors.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The code you type on the keypad. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        }
+      }
+    },
+    "sync_panel_clock": {
+      "name": "Synchronise panel clock",
+      "description": "Sets the panel clock to Home Assistant's local time, with the user code.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The code you type on the keypad. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        }
+      }
+    },
+    "get_history": {
+      "name": "Get event history",
+      "description": "Reads the panel's event history with the user code. Takes 15-20 seconds. Entries come in the panel's log order, newest first. While the panel clock is wrong, recent events show up only with a long period.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The code you type on the keypad. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        },
+        "period": {
+          "name": "Period",
+          "description": "How many days back."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_code": {
+      "message": "The panel refused the user code."
+    },
+    "code_locked": {
+      "message": "The panel refused the user code and locked the access for {seconds} seconds. Wait before trying again."
+    },
+    "access_denied": {
+      "message": "The panel refused the request at this access level."
+    },
+    "panel_busy": {
+      "message": "The module is in use by the web page, the app or Hi-Connect. Close them, or wait, and try again."
+    },
+    "cannot_connect": {
+      "message": "Cannot reach the module."
+    },
+    "panel_error": {
+      "message": "Unexpected answer from the module: {error}"
+    },
+    "entry_not_found": {
+      "message": "No Elkron IT500WEB entry with this ID."
+    },
+    "entry_not_loaded": {
+      "message": "The Elkron IT500WEB entry is not loaded."
+    }
+  },
+  "issues": {
+    "clock_offset": {
+      "title": "Panel clock is wrong",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Synchronise the panel clock",
+            "description": "The panel clock reads {panel_clock}, Home Assistant {ha_clock}. Enter the user code to set the panel clock to Home Assistant's time. The code is sent once and never stored.",
+            "data": {
+              "code": "User code"
+            }
+          }
+        },
+        "error": {
+          "invalid_code": "The panel refused the user code.",
+          "code_locked": "The panel refused the user code and locked the access for {seconds} seconds. Wait before trying again.",
+          "access_denied": "The panel refused the request at this access level.",
+          "panel_busy": "The module is in use by the web page, the app or Hi-Connect. Close them, or wait, and try again.",
+          "cannot_connect": "Cannot reach the module.",
+          "code_format": "The code is 4 to 8 digits.",
+          "unknown": "Unexpected error, see the log."
+        },
+        "abort": {
+          "not_loaded": "The Elkron IT500WEB entry is not loaded."
+        }
       }
     }
   }

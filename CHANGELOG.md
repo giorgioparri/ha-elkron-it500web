@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- Actions that use the user code, typed for each call and never stored: **Read panel clock**, **Synchronise panel clock** (to Home Assistant's local time) and **Get event history** (last 1, 7, 30, 90 or 365 days, returned as a response). An accepted code can add a "valid code" entry to the panel's history; a wrong code is never retried.
+- Diagnostic sensors **Panel clock** and **Clock offset**, updated by those actions and kept across restarts.
+- A repair when the panel clock is more than 5 minutes off: it asks for the user code and sets the clock. The panel loses its time when both mains and battery are disconnected.
+
 ## [0.1.2] - 2026-12-10
 
 ### Added
@@ -36,7 +44,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Session busy diagnostic sensor, on while the Elkron app, the web page or Hi-Connect holds the module's only session; states are kept for up to 5 minutes while the module is busy, then become unavailable.
 - English and Italian translations of the setup pages and entity names.
 
-[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/giorgioparri/ha-elkron-it500web/releases/tag/v0.1.0

@@ -25,6 +25,14 @@ The A flag of globalstates.cgi covers both alarm memories and tampers, F
 covers faults: when they are set the client also reads getbreakings.cgi and
 getfailures.cgi, the lists the web page shows, to tell them apart.
 
+Some pages need the user code: the clock (getctime/setctime) and the event
+history. with_code() sends the code to access.cgi, which raises the level of
+the session (authlevel), runs the operation, then logs out so the session never
+stays at that level: the next read logs in again at the base level. The code is
+never kept. An accepted code can add a "valid code" entry to the panel history.
+A page above the session's level answers 404 like a dropped session: the
+client asks /user/info.cgi to tell the two apart.
+
 The aiohttp session passed in must not keep cookies (DummyCookieJar): the
 TRACKID cookie is handled here, explicitly.
 """
@@ -35,18 +43,44 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
+from datetime import datetime
 
 import aiohttp
 
-from .model import EmptyStatesError, PanelState, PlantStructure, parse_states, parse_structure
+from .model import (
+    HISTORY_PERIODS,
+    EmptyStatesError,
+    HistoryEntry,
+    PanelState,
+    PlantStructure,
+    clock_body,
+    panel_time,
+    parse_history,
+    parse_states,
+    parse_structure,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 FORM = "application/x-www-form-urlencoded; charset=UTF-8"
+# The web page posts everything but the login as JSON.
+JSON = "application/json"
 DETAILED = "/spweco/detailedstates.cgi"
+USER_INFO = "/user/info.cgi"
+ACCESS = "/spweco/access.cgi"
+GET_CLOCK = "/spweco/getctime.cgi"
+SET_CLOCK = "/spweco/setctime.cgi"
+HISTORY = "/spweco/gethistory.cgi"
+
+# Lowest authlevel at which the web page offers the pages that need a code.
+CODE_LEVEL = 2
+# The history takes 15-20 s to build; the web page waits with no limit and
+# refreshes the session every few seconds meanwhile.
+HISTORY_TIMEOUT = 180.0
+HISTORY_REFRESH_EVERY = 5.0
 
 # Seconds between the login and the first read of an open session: later
 # changes arrive while it stays open anyway.
@@ -84,6 +118,18 @@ class NotReady(It500WebError):
 
 class SessionLost(It500WebError):
     """The module answered 404: the session expired or was dropped."""
+
+
+class AccessDenied(It500WebError):
+    """The module answered 404 to a page above the level of a session still valid."""
+
+
+class InvalidCode(It500WebError):
+    """access.cgi refused the user code. locked_for: seconds of lockout, when given."""
+
+    def __init__(self, message: str, locked_for: int | None = None) -> None:
+        super().__init__(message)
+        self.locked_for = locked_for
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +179,14 @@ class It500WebClient:
         return self._open
 
     async def _request(
-        self, method: str, path: str, body: dict | None = None, *, cookie: bool = True
+        self,
+        method: str,
+        path: str,
+        body: dict | None = None,
+        *,
+        cookie: bool = True,
+        as_json: bool = False,
+        wait: float | None = None,
     ) -> dict:
         headers = {}
         if cookie and self._cookie:
@@ -141,10 +194,11 @@ class It500WebClient:
         data = None
         if body is not None:
             data = json.dumps(body)
-            headers["Content-Type"] = FORM
+            headers["Content-Type"] = JSON if as_json else FORM
+        limit = aiohttp.ClientTimeout(total=wait) if wait else self._timeout
         try:
             async with self._session.request(
-                method, self._base + path, data=data, headers=headers, timeout=self._timeout
+                method, self._base + path, data=data, headers=headers, timeout=limit
             ) as response:
                 status = response.status
                 text = await response.text()
@@ -154,6 +208,8 @@ class It500WebClient:
         if "TRACKID=" in set_cookie:
             self._cookie = set_cookie.split("TRACKID=", 1)[1].split(";", 1)[0]
         if status == 404:
+            if cookie and self._cookie and path != USER_INFO and await self._session_valid():
+                raise AccessDenied(f"{path}: 404, above the level of this session")
             raise SessionLost(f"{path}: 404, session not valid")
         if status == 503:
             raise PanelBusy(f"{path}: HTTP 503, module restarting")
@@ -164,6 +220,14 @@ class It500WebClient:
         except ValueError as err:
             raise It500WebError(f"{path}: answer is not JSON") from err
         return payload
+
+    async def _session_valid(self) -> bool:
+        """After a 404: True when the session still answers /user/info.cgi."""
+        try:
+            payload = await self._request("GET", USER_INFO)
+        except It500WebError:
+            return False
+        return payload.get("result") == "ACK"
 
     async def _info(self) -> dict:
         """Cookie-less, so it never touches a session; refreshes the TRACKID."""
@@ -321,12 +385,106 @@ class It500WebClient:
             self._open = False
             await self._logout()
 
+    async def _raise_level(self, code: str) -> None:
+        """Send the user code once. Never retried: wrong codes lock the access."""
+        payload = await self._request("POST", ACCESS, {"code": code}, as_json=True)
+        level = (payload.get("data") or {}).get("authlevel", -1)
+        if payload.get("result") == "ACK" and isinstance(level, int) and level >= CODE_LEVEL:
+            return
+        info = payload.get("info") or {}
+        locked_for = info.get("time") if info.get("state") == "INHIBIT" else None
+        raise InvalidCode(
+            "user code refused" + (f", access locked for {locked_for} s" if locked_for else ""),
+            locked_for if isinstance(locked_for, int) else None,
+        )
+
+    async def with_code[T](self, code: str, operation: Callable[[], Awaitable[T]]) -> T:
+        """Run operation at the level the user code gives, then leave that level.
+
+        Uses the open session if held, a short one otherwise. After an accepted
+        code the session is logged out either way: an open session is closed,
+        and the caller reopens it with open_session() at the base level.
+        """
+        async with self._lock:
+            if not self._open:
+                await self._login()
+            raised = False
+            try:
+                await self._raise_level(code)
+                raised = True
+                return await operation()
+            except SessionLost:
+                self._open = False
+                raise
+            finally:
+                if raised or not self._open:
+                    self._open = False
+                    await self._logout()
+
+    async def _get_clock(self) -> datetime:
+        clock = panel_time(await self._get_data(GET_CLOCK))
+        if clock is None:
+            raise It500WebError(f"{GET_CLOCK}: no valid date")
+        return clock
+
+    async def read_clock(self, code: str) -> datetime:
+        """The panel clock, as a naive datetime: the panel has no time zone."""
+        return await self.with_code(code, self._get_clock)
+
+    async def set_clock(self, code: str, when: datetime) -> datetime:
+        """Set the panel clock to when (naive, the panel's local time); returns it read back."""
+        body = clock_body(when)
+
+        async def operation() -> datetime:
+            payload = await self._request("POST", SET_CLOCK, body, as_json=True)
+            if payload.get("result") != "ACK":
+                raise It500WebError(f"{SET_CLOCK}: {payload.get('result')}")
+            return await self._get_clock()
+
+        return await self.with_code(code, operation)
+
+    async def _keep_refreshing(self) -> None:
+        while True:
+            await asyncio.sleep(HISTORY_REFRESH_EVERY)
+            with suppress(It500WebError):
+                await self._request("GET", "/user/refresh.cgi")
+
+    async def read_history(
+        self, code: str, period: int
+    ) -> tuple[datetime, tuple[HistoryEntry, ...]]:
+        """The panel clock and the event history of the last period days, newest first."""
+        if period not in HISTORY_PERIODS:
+            raise ValueError(f"period must be one of {HISTORY_PERIODS}")
+
+        async def operation() -> tuple[datetime, tuple[HistoryEntry, ...]]:
+            clock = await self._get_clock()
+            refresher = asyncio.ensure_future(self._keep_refreshing())
+            try:
+                payload = await self._request(
+                    "POST",
+                    HISTORY,
+                    {"event": 0, "period": period},
+                    as_json=True,
+                    wait=HISTORY_TIMEOUT,
+                )
+            finally:
+                refresher.cancel()
+                with suppress(asyncio.CancelledError):
+                    await refresher
+            if payload.get("result") != "ACK":
+                raise It500WebError(f"{HISTORY}: {payload.get('result')}")
+            return clock, parse_history(payload.get("data"))
+
+        return await self.with_code(code, operation)
+
 
 __all__ = [
+    "AccessDenied",
     "CannotConnect",
     "EmptyStatesError",
     "Identity",
     "InvalidAuth",
+    "InvalidCode",
     "It500WebClient",
     "It500WebError",
     "NotReady",

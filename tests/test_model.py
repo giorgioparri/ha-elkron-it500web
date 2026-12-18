@@ -213,6 +213,105 @@ def test_unknown_input_ignored():
     assert 99 not in state.inputs
 
 
+# getctime.cgi on the test panel, its clock back in 2019 (real answer).
+CTIME = {"DAY": 7, "HR": 8, "MIN": 27, "MT": 10, "SEC": 16, "YR": 19}
+
+# gethistory.cgi entries (real answers, names generic): a code typed on the web
+# page, an alarm reported through an input with its source, an arming with
+# its sectors.
+HISTORY = [
+    {
+        "AREA": [],
+        "CAT": 3,
+        "CODE": "Codice valido",
+        "DATE": {"DAY": 7, "HR": 8, "MIN": 27, "MT": 10, "SEC": 15, "YR": 19},
+        "DT": 15,
+        "ID": 0,
+        "NAME": "Web-server - elkron",
+        "USER": "Utente 1 - MASTER",
+        "ZONE": [],
+    },
+    {
+        "AREA": [],
+        "CAT": 2,
+        "CODE": "Allarme intrusione",
+        "DATE": {"DAY": 2, "HR": 19, "MIN": 14, "MT": 1, "SEC": 12, "YR": 25},
+        "DT": 1,
+        "FROM": {"DT": 4, "ID": 1, "NAME": "Reader 1 - Front"},
+        "ID": 12,
+        "NAME": "Input 12 - Kitchen",
+        "ZONE": ["Sector 2"],
+    },
+    {
+        "AREA": [],
+        "CAT": 3,
+        "CODE": "Attivazione impianto",
+        "DATE": {"DAY": 3, "HR": 19, "MIN": 32, "MT": 1, "SEC": 37, "YR": 25},
+        "DT": 4,
+        "ID": 2,
+        "NAME": "Reader 2 - Garage",
+        "USER": "Key 3",
+        "ZONE": ["Sector 3", "Sector 4"],
+    },
+]
+
+
+def test_panel_clock():
+    assert model.panel_time(CTIME) == datetime(2019, 10, 7, 8, 27, 16)
+    assert model.panel_time(None) is None
+    assert model.panel_time(dict(CTIME, MT=13)) is None
+
+
+def test_clock_body():
+    body = model.clock_body(datetime(2026, 12, 18, 9, 5, 3))
+    assert body == {"DAY": 18, "MT": 12, "YR": 26, "HR": 9, "MIN": 5, "SEC": 3}
+    # What setctime sends is what getctime reads back.
+    assert model.panel_time(body) == datetime(2026, 12, 18, 9, 5, 3)
+
+
+def test_clock_body_rejects_out_of_range_years():
+    for year in (2009, 2100):
+        try:
+            model.clock_body(datetime(year, 1, 1))
+        except ValueError:
+            continue
+        raise AssertionError(f"year {year} must be refused")
+
+
+def test_history():
+    entries = model.parse_history(HISTORY)
+    assert len(entries) == 3
+    code, alarm, arming = entries
+    assert code.panel_time == datetime(2019, 10, 7, 8, 27, 15)
+    assert code.description == "Codice valido" and code.category == 3
+    assert code.user == "Utente 1 - MASTER" and code.source == "" and code.sectors == ()
+    assert alarm.category == 2 and alarm.device == 12 and alarm.device_type == 1
+    assert alarm.source == "Reader 1 - Front" and alarm.user == ""
+    assert arming.sectors == ("Sector 3", "Sector 4")
+
+
+def test_history_as_dict():
+    (entry,) = model.parse_history(HISTORY[1:2])
+    assert entry.as_dict() == {
+        "panel_time": "2025-01-02T19:14:12",
+        "description": "Allarme intrusione",
+        "category": 2,
+        "device_type": 1,
+        "device": 12,
+        "name": "Input 12 - Kitchen",
+        "user": "",
+        "source": "Reader 1 - Front",
+        "sectors": ["Sector 2"],
+    }
+    (undated,) = model.parse_history([dict(HISTORY[0], DATE=None)])
+    assert undated.as_dict()["panel_time"] is None
+
+
+def test_history_empty():
+    assert model.parse_history(None) == ()
+    assert model.parse_history([]) == ()
+
+
 def main():
     tests = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
     failed = 0

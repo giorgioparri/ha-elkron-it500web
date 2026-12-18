@@ -1,0 +1,49 @@
+read_panel_clock:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+
+sync_panel_clock:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+
+get_history:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+    period:
+      default: "7"
+      selector:
+        select:
+          translation_key: period
+          options:
+            - "1"
+            - "7"
+            - "30"
+            - "90"
+            - "365"
