@@ -5,22 +5,40 @@ alive with refresh.cgi; the "release" switch closes it for a few minutes so
 the app or the web page can log in.
 Polling: one short session per update, held for the session duration; the
 module is free in between. The interval is at least three times the duration.
+
+Operations with the user code (clock, history) run through the client's
+with_code(), which leaves the session afterwards: in persistent mode the next
+update reopens it at the base level.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import InvalidAuth, It500WebClient, It500WebError, PanelBusy, SessionLost
+from .api import (
+    AccessDenied,
+    CannotConnect,
+    InvalidAuth,
+    InvalidCode,
+    It500WebClient,
+    It500WebError,
+    PanelBusy,
+    SessionLost,
+)
 from .const import (
+    CLOCK_ISSUE,
+    CLOCK_TOLERANCE,
     CONF_MODE,
     CONF_SESSION_DURATION,
     DEFAULT_MODE,
@@ -38,7 +56,7 @@ from .const import (
     STALE_AFTER,
     min_scan_interval,
 )
-from .model import EmptyStatesError, PanelState, PlantStructure
+from .model import EmptyStatesError, HistoryEntry, PanelState, PlantStructure
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,6 +99,12 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
         self._released_until: datetime | None = None
         self._next_connect: datetime | None = None
         self._last_keep_alive: datetime | None = None
+        # Panel clock at the last reading made with the code, as Home Assistant's
+        # local time (the panel has no time zone), and its offset from Home
+        # Assistant's clock at that moment.
+        self.panel_clock: datetime | None = None
+        self.clock_offset: int | None = None
+        self.clock_read_at: datetime | None = None
 
     @property
     def released(self) -> bool:
@@ -157,6 +181,107 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
             await self.client.keep_alive()
             self._last_keep_alive = now
         return await self.client.read_open_states(self.structure)
+
+    async def _with_code[T](self, operation: Callable[[], Awaitable[T]]) -> T:
+        """Run a client operation that sends the user code; errors for the user."""
+        try:
+            return await operation()
+        except InvalidCode as err:
+            if err.locked_for:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="code_locked",
+                    translation_placeholders={"seconds": str(err.locked_for)},
+                ) from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="invalid_code"
+            ) from err
+        except AccessDenied as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="access_denied"
+            ) from err
+        except PanelBusy as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="panel_busy"
+            ) from err
+        except (CannotConnect, SessionLost) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="cannot_connect"
+            ) from err
+        except It500WebError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="panel_error",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        finally:
+            if self.persistent:
+                # with_code() left the open session: reopen it at the base level now.
+                self._next_connect = None
+                await self.async_request_refresh()
+
+    def clock_info(self) -> dict[str, Any]:
+        """The clock fields of a service response."""
+        return {
+            "panel_clock": self.panel_clock.isoformat() if self.panel_clock else None,
+            "clock_offset": self.clock_offset,
+        }
+
+    async def async_read_clock(self, code: str) -> dict[str, Any]:
+        clock = await self._with_code(lambda: self.client.read_clock(code))
+        self._set_clock(clock)
+        return self.clock_info()
+
+    async def async_sync_clock(self, code: str) -> dict[str, Any]:
+        """Set the panel clock to Home Assistant's local time."""
+        now = dt_util.now().replace(microsecond=0, tzinfo=None)
+        clock = await self._with_code(lambda: self.client.set_clock(code, now))
+        self._set_clock(clock)
+        return self.clock_info()
+
+    async def async_get_history(self, code: str, period: int) -> dict[str, Any]:
+        result: tuple[datetime, tuple[HistoryEntry, ...]] = await self._with_code(
+            lambda: self.client.read_history(code, period)
+        )
+        clock, entries = result
+        self._set_clock(clock)
+        return {**self.clock_info(), "entries": [entry.as_dict() for entry in entries]}
+
+    def restore_clock(self, clock: datetime | None, offset: int | None) -> None:
+        """Values the sensors kept across a restart, until the next reading."""
+        if self.clock_read_at is None:
+            self.panel_clock = clock if self.panel_clock is None else self.panel_clock
+            self.clock_offset = offset if self.clock_offset is None else self.clock_offset
+
+    def _set_clock(self, clock: datetime) -> None:
+        now = dt_util.now()
+        self.panel_clock = clock.replace(tzinfo=dt_util.get_default_time_zone())
+        self.clock_offset = round((self.panel_clock - now).total_seconds())
+        self.clock_read_at = now
+        self._update_clock_issue()
+        self.async_update_listeners()
+
+    def _update_clock_issue(self) -> None:
+        entry = self.config_entry
+        issue_id = f"{CLOCK_ISSUE}_{entry.entry_id}"
+        if self.clock_offset is None or abs(self.clock_offset) <= CLOCK_TOLERANCE.total_seconds():
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        assert self.panel_clock is not None
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            data={"entry_id": entry.entry_id},
+            is_fixable=True,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=CLOCK_ISSUE,
+            translation_placeholders={
+                "panel_clock": self.panel_clock.strftime("%Y-%m-%d %H:%M"),
+                "ha_clock": dt_util.now().strftime("%Y-%m-%d %H:%M"),
+            },
+        )
 
     def _last_states(self, reason: str, err: Exception | None = None) -> PanelState:
         """The last states while they are recent, then admit they are unknown."""

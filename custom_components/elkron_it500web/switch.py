@@ -8,10 +8,14 @@ from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import DOMAIN
 from .coordinator import ElkronConfigEntry, ElkronCoordinator
-from .entity import ElkronEntity
+from .entity import ElkronEntity, unique_id
+
+RELEASE = "release"
 
 
 async def async_setup_entry(
@@ -22,6 +26,11 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if coordinator.persistent:
         async_add_entities([ElkronReleaseSwitch(coordinator)])
+        return
+    # Polling mode: remove the switch left over from persistent mode.
+    registry = er.async_get(hass)
+    if entity_id := registry.async_get_entity_id(SWITCH_DOMAIN, DOMAIN, unique_id(entry, RELEASE)):
+        registry.async_remove(entity_id)
 
 
 class ElkronReleaseSwitch(ElkronEntity, SwitchEntity):
@@ -31,7 +40,7 @@ class ElkronReleaseSwitch(ElkronEntity, SwitchEntity):
     _attr_translation_key = "release"
 
     def __init__(self, coordinator: ElkronCoordinator) -> None:
-        super().__init__(coordinator, SWITCH_DOMAIN, "release")
+        super().__init__(coordinator, SWITCH_DOMAIN, RELEASE)
 
     @property
     def available(self) -> bool:

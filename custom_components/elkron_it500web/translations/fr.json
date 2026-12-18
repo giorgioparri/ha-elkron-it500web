@@ -131,6 +131,15 @@
         "persistent": "Session persistante (recommandée : changements en 4 à 5 s, application bloquée)",
         "polling": "Interrogation périodique (application utilisable, changements en retard, déconseillée)"
       }
+    },
+    "period": {
+      "options": {
+        "1": "Dernier jour",
+        "7": "7 derniers jours",
+        "30": "30 derniers jours",
+        "90": "90 derniers jours",
+        "365": "Dernière année"
+      }
     }
   },
   "entity": {
@@ -186,6 +195,116 @@
     "switch": {
       "release": {
         "name": "Libérer le module"
+      }
+    },
+    "sensor": {
+      "panel_clock": {
+        "name": "Horloge de la centrale"
+      },
+      "clock_offset": {
+        "name": "Décalage de l'horloge"
+      }
+    }
+  },
+  "services": {
+    "read_panel_clock": {
+      "name": "Lire l'horloge de la centrale",
+      "description": "Lit l'horloge de la centrale avec le code utilisateur et met à jour les capteurs d'horloge.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code que vous tapez au clavier. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        }
+      }
+    },
+    "sync_panel_clock": {
+      "name": "Synchroniser l'horloge de la centrale",
+      "description": "Règle l'horloge de la centrale sur l'heure locale de Home Assistant, avec le code utilisateur.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code que vous tapez au clavier. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        }
+      }
+    },
+    "get_history": {
+      "name": "Lire l'historique des événements",
+      "description": "Lit l'historique des événements de la centrale avec le code utilisateur. Prend 15 à 20 secondes. Les entrées arrivent dans l'ordre du journal de la centrale, la plus récente d'abord. Tant que l'horloge de la centrale est fausse, les événements récents n'apparaissent qu'avec une longue période.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code que vous tapez au clavier. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        },
+        "period": {
+          "name": "Période",
+          "description": "Combien de jours en arrière."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_code": {
+      "message": "La centrale a refusé le code utilisateur."
+    },
+    "code_locked": {
+      "message": "La centrale a refusé le code utilisateur et bloqué l'accès pendant {seconds} secondes. Attendez avant de réessayer."
+    },
+    "access_denied": {
+      "message": "La centrale a refusé la demande à ce niveau d'accès."
+    },
+    "panel_busy": {
+      "message": "Le module est utilisé par la page web, l'application ou Hi-Connect. Fermez-les, ou patientez, et réessayez."
+    },
+    "cannot_connect": {
+      "message": "Impossible de joindre le module."
+    },
+    "panel_error": {
+      "message": "Réponse inattendue du module : {error}"
+    },
+    "entry_not_found": {
+      "message": "Aucune entrée Elkron IT500WEB avec cet identifiant."
+    },
+    "entry_not_loaded": {
+      "message": "L'entrée Elkron IT500WEB n'est pas chargée."
+    }
+  },
+  "issues": {
+    "clock_offset": {
+      "title": "L'horloge de la centrale est fausse",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Synchroniser l'horloge de la centrale",
+            "description": "L'horloge de la centrale indique {panel_clock}, Home Assistant {ha_clock}. Saisissez le code utilisateur pour régler l'horloge de la centrale sur l'heure de Home Assistant. Le code est envoyé une fois et jamais enregistré.",
+            "data": {
+              "code": "Code utilisateur"
+            }
+          }
+        },
+        "error": {
+          "invalid_code": "La centrale a refusé le code utilisateur.",
+          "code_locked": "La centrale a refusé le code utilisateur et bloqué l'accès pendant {seconds} secondes. Attendez avant de réessayer.",
+          "access_denied": "La centrale a refusé la demande à ce niveau d'accès.",
+          "panel_busy": "Le module est utilisé par la page web, l'application ou Hi-Connect. Fermez-les, ou patientez, et réessayez.",
+          "cannot_connect": "Impossible de joindre le module.",
+          "code_format": "Le code compte de 4 à 8 chiffres.",
+          "unknown": "Erreur inattendue, voir le journal."
+        },
+        "abort": {
+          "not_loaded": "L'entrée Elkron IT500WEB n'est pas chargée."
+        }
       }
     }
   }

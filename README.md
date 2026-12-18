@@ -6,18 +6,19 @@
 
 [![GitHub Release](https://img.shields.io/github/v/release/giorgioparri/ha-elkron-it500web?include_prereleases&sort=semver)](https://github.com/giorgioparri/ha-elkron-it500web/releases)
 [![HACS Default](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-41BDF5.svg)](https://www.home-assistant.io/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.9%2B-41BDF5.svg)](https://www.home-assistant.io/)
 [![Validate](https://img.shields.io/github/actions/workflow/status/giorgioparri/ha-elkron-it500web/validate.yml?branch=main&label=validate)](https://github.com/giorgioparri/ha-elkron-it500web/actions/workflows/validate.yml)
 [![License](https://img.shields.io/github/license/giorgioparri/ha-elkron-it500web)](https://github.com/giorgioparri/ha-elkron-it500web/blob/main/LICENSE)
 
 [![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=giorgioparri&repository=ha-elkron-it500web&category=integration)
 
-A **read-only** Home Assistant integration for **Elkron MP500** alarm panels fitted with the **IT500WEB** network module. It talks to the module's own local web interface: no cloud, no Elkron account, no Hi-Connect.
+A Home Assistant integration for **Elkron MP500** alarm panels fitted with the **IT500WEB** network module. It talks to the module's own local web interface: no cloud, no Elkron account, no Hi-Connect.
 
 - One binary sensor per input and per sector, with alarm, tamper and exclusion details.
 - The panel state (disarmed, partly armed, fully armed) from the armed sectors.
 - Alarm memory, tamper and fault sensors, read from the lists the panel keeps.
 - An event entity that fires on every new alarm, tamper or fault, ready for automations.
+- With the user code, typed each time and never stored: read and set the panel clock, and read the panel's event history.
 
 Arming and disarming are **not supported yet**.
 
@@ -32,6 +33,7 @@ Arming and disarming are **not supported yet**.
 - [Configuration](#configuration)
 - [Reading modes](#reading-modes)
 - [Entities](#entities)
+- [Actions with the user code](#actions-with-the-user-code)
 - [Automation example](#automation-example)
 - [Known limitations](#known-limitations)
 - [Troubleshooting](#troubleshooting)
@@ -51,10 +53,10 @@ If you run it on a variant or firmware that is not listed, please add a comment 
 
 ## Requirements
 
-- Home Assistant 2026.3 or later.
+- Home Assistant 2026.9 or later.
 - An IT500WEB module installed on the panel and configured, so that its web page opens from a browser.
 - **Network reach.** The module only answers devices on its own network (subnet/VLAN). Home Assistant must sit on that network, or be routed to it in a way the module accepts. If the web page opens from a computer next to Home Assistant but the integration cannot connect, this is the first thing to check.
-- **The web page credentials**: the username and password you use to log in to the module's web page. These are *not* the panel codes (User, Master, Technician) you type on the keypad: the integration never asks for those.
+- **The web page credentials**: the username and password you use to log in to the module's web page. These are *not* the panel codes (User, Master, Technician) you type on the keypad: reading the panel needs no code. A few actions ask for the user code each time they run; see [Actions with the user code](#actions-with-the-user-code).
 
 Only a hash of the password is stored in Home Assistant, in the form the module expects; the password itself is never saved. The module speaks plain HTTP, as its web page does: keep it on a network you trust.
 
@@ -67,7 +69,7 @@ Since Home Assistant 2026.11 HACS is built in, as the Marketplace.
 1. Open **Settings → Marketplace**, search for **Elkron IT500WEB** and open its page, or use the **Open in HACS** button above.
 2. Choose **Install**. If Home Assistant needs a restart, a repair says so.
 
-### With HACS (Home Assistant 2026.3 to 2026.10)
+### With HACS (Home Assistant 2026.9 to 2026.10)
 
 1. In HACS search for **Elkron IT500WEB** and download it, or use the **Open in HACS** button above.
 2. Restart Home Assistant.
@@ -202,6 +204,8 @@ Alarm memories and tampers stay listed until they are cleared on the keypad.
 |---|---|
 | `binary_sensor.elkron_session_busy` | Diagnostic. On while someone else (app, web page, Hi-Connect) holds the module's only session. Always available. |
 | `switch.elkron_release` | **Release the module**, persistent mode only. See [Persistent session](#persistent-session-default-recommended). |
+| `sensor.elkron_panel_clock` | Diagnostic. The panel clock at the last reading made with the user code, attribute `read_at`. Unknown until the first reading; kept across restarts. |
+| `sensor.elkron_clock_offset` | Diagnostic. Panel clock minus Home Assistant's clock at that reading, in seconds (negative: the panel is behind). |
 
 ### Panel event
 
@@ -214,6 +218,29 @@ Alarm memories and tampers stay listed until they are cleared on the keypad.
 | `fault` | A new fault appears |
 
 The event data carries the same fields as an `entries` item: `device_type`, `number`, `name`, `description`, `panel_time`. An entry that leaves the list and comes back fires again, and so does a new alarm on the same input (it has a new panel time).
+
+## Actions with the user code
+
+The panel clock and the event history are only served after the **user code** is typed, as on the module's web page: the same code you type on the keypad (the Master code on most installations). The integration asks for it in each action and **never stores it**: it is sent once to the module, the operation runs, then Home Assistant logs out and reconnects without it, so it never stays connected at that level.
+
+| Action | What it does |
+|---|---|
+| `elkron_it500web.read_panel_clock` | Reads the panel clock and updates the two clock sensors. Optional response: `panel_clock`, `clock_offset`. |
+| `elkron_it500web.sync_panel_clock` | Sets the panel clock to Home Assistant's local time, reads it back and updates the sensors. Optional response as above. |
+| `elkron_it500web.get_history` | Returns the panel's event history for the last 1, 7, 30, 90 or 365 days (default 7), newest first, together with the clock fields. Takes 15–20 seconds. |
+
+Every action takes the integration entry (`config_entry_id`) and the `code`. Entries come in the panel's log order, newest first, not sorted by date. Each `get_history` entry has `panel_time`, `description` (in the module's language), `category` (`0` fault, `1` tamper, `2` alarm, `3` information), `device_type`, `device`, `name`, `user`, `source` and `sectors`.
+
+Good to know:
+
+- **An accepted code can add a "valid code" entry** to the panel's own history, as when it is typed on the web page. Not every code shows up there.
+- **A wrong code is sent once and never retried.** After several wrong codes the panel locks the access for a while; the action says for how long.
+- **Persistent mode**: during an action the states pause for a couple of seconds while Home Assistant reconnects.
+- **A code written in a script or automation is stored there.** The integration keeps none, but Home Assistant keeps whatever you put in your own YAML.
+- **Developer tools remember the code.** The Actions page keeps in the browser what you last typed for each action, the code included. Clear the field after use, or use the repair below.
+- **The panel follows daylight saving time by itself** when the installer enabled it. After a reset it believes it is summer, so right after a clock write in winter it moves its clock back by an hour (forward in the opposite case). The synchronisation reads the clock back and, when it moved, writes it once more. From the keypad or the web page, set the time twice.
+
+**Wrong panel clock.** When a reading finds the panel clock more than 5 minutes away from Home Assistant's, a repair appears in **Settings → System → Repairs**. Opening it asks for the user code and sets the panel clock; the repair goes away once the clock is right. The panel loses its time when both mains and battery are disconnected. While the clock is wrong, the history period is counted from the wrong date: recent events show up only with a long period (365 days).
 
 ## Automation example
 
@@ -244,9 +271,9 @@ Remove the condition, or change it to `'tamper'` or `'fault'`, to be notified of
 ## Known limitations
 
 - **One session at a time.** The module has a single session, shared by Home Assistant, the Elkron app, the web page and Hi-Connect. See [Reading modes](#reading-modes) for how each mode deals with it.
-- **Read only.** Arming and disarming are not supported yet.
+- **No arming yet.** Arming and disarming are not supported yet. The only change the integration makes to the panel is setting its clock, when you ask for it.
 - **Entries present at startup fire no event.** When Home Assistant starts, the entries already in the panel's lists are taken as known: the Alarm memory, Tamper and Fault sensors report them, but the Panel event does not fire for them.
-- **`panel_time` comes from the panel clock**, which may be wrong (for example back at its factory date after a power loss). Use the time of the Home Assistant event when the exact moment matters.
+- **`panel_time` comes from the panel clock**, which may be wrong: the panel goes back to a factory date when both mains and battery are disconnected. Use the time of the Home Assistant event when the exact moment matters, and [set the clock](#actions-with-the-user-code) when it is wrong.
 - **Descriptions are in the module's language.** The `description` fields come from the module as they are, in the language set on the IT500WEB.
 - **Interface languages.** The setup pages and entity names are translated into English, French, German and Italian. Home Assistant falls back to English for any other language.
 
@@ -282,6 +309,10 @@ While the IT500WEB restarts it answers HTTP 503. The integration treats this as 
 ### Cannot connect
 
 Check that the module's web page opens from a device on the same network as Home Assistant, and that Home Assistant really is on the module's network: the module ignores requests from other networks.
+
+### User code refused
+
+The actions take the code you type on the keypad, not the web page password. After several wrong codes the panel locks the access for the time the error message gives: wait for it before trying again.
 
 ### Username or password refused
 

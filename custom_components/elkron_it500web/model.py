@@ -1,8 +1,9 @@
 """Data model of the IT500WEB web API.
 
 Pure functions, no Home Assistant imports: they turn the JSON answers of
-plantstructure.cgi, globalstates.cgi, detailedstates.cgi, getbreakings.cgi
-and getfailures.cgi into typed data.
+plantstructure.cgi, globalstates.cgi, detailedstates.cgi, getbreakings.cgi,
+getfailures.cgi, getctime.cgi and gethistory.cgi into typed data, and build
+the body of setctime.cgi.
 
 The A flag of globalstates and sensorstate is set both by an alarm memory and
 by a tamper: only getbreakings.cgi tells them apart, by category.
@@ -107,7 +108,22 @@ def parse_structure(data: dict) -> PlantStructure:
     return PlantStructure(inputs=inputs, sectors=sectors)
 
 
-def _panel_time(date: dict | None) -> datetime | None:
+# The module's web page refuses clock dates before this year; the panel keeps
+# two-digit years.
+MIN_CLOCK_YEAR = 2010
+MAX_CLOCK_YEAR = 2099
+
+# gethistory.cgi periods offered by the web page, in days.
+HISTORY_PERIODS = (1, 7, 30, 90, 365)
+
+
+def panel_time(date: dict | None) -> datetime | None:
+    """A {DAY, MT, YR, HR, MIN, SEC} object of the panel as a naive datetime.
+
+    getctime.cgi answers with it, and so do the DATE fields of the lists. The
+    panel has no time zone and its clock may be wrong. None when missing or
+    impossible.
+    """
     if not date:
         return None
     try:
@@ -132,10 +148,74 @@ def parse_events(data: list | None) -> tuple[PanelEvent, ...]:
             device=int(item.get("ID", 0)),
             name=str(item.get("NAME", "")).strip(),
             description=str(item.get("CODE", "")).strip(),
-            panel_time=_panel_time(item.get("DATE")),
+            panel_time=panel_time(item.get("DATE")),
         )
         for item in data or []
     )
+
+
+def clock_body(when: datetime) -> dict:
+    """The body of setctime.cgi: the fields getctime.cgi answers, year in two digits."""
+    if not MIN_CLOCK_YEAR <= when.year <= MAX_CLOCK_YEAR:
+        raise ValueError(f"the panel clock takes years {MIN_CLOCK_YEAR}-{MAX_CLOCK_YEAR}")
+    return {
+        "DAY": when.day,
+        "MT": when.month,
+        "YR": when.year % 100,
+        "HR": when.hour,
+        "MIN": when.minute,
+        "SEC": when.second,
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryEntry:
+    """One entry of gethistory.cgi. Texts are in the module's language."""
+
+    panel_time: datetime | None  # the panel's own clock, which may be wrong
+    description: str  # "CODE"
+    category: int  # 0 fault, 1 tamper, 2 alarm, 3 information
+    device_type: int  # "DT"
+    device: int  # "ID"
+    name: str  # "NAME": the device, an input or a user
+    user: str  # "USER", empty when none
+    source: str  # "FROM" name: where an input or user change came from, empty when none
+    sectors: tuple[str, ...]  # "ZONE": sector names
+
+    def as_dict(self) -> dict:
+        """For a service response: JSON types only, the panel time without a zone."""
+        return {
+            "panel_time": self.panel_time.isoformat() if self.panel_time else None,
+            "description": self.description,
+            "category": self.category,
+            "device_type": self.device_type,
+            "device": self.device,
+            "name": self.name,
+            "user": self.user,
+            "source": self.source,
+            "sectors": list(self.sectors),
+        }
+
+
+def parse_history(data: list | None) -> tuple[HistoryEntry, ...]:
+    """Parse the "data" list of gethistory.cgi, keeping the module's order."""
+    entries = []
+    for item in data or []:
+        source = item.get("FROM") or {}
+        entries.append(
+            HistoryEntry(
+                panel_time=panel_time(item.get("DATE")),
+                description=str(item.get("CODE", "")).strip(),
+                category=int(item.get("CAT", 0)),
+                device_type=int(item.get("DT", 0)),
+                device=int(item.get("ID", 0)),
+                name=str(item.get("NAME", "")).strip(),
+                user=str(item.get("USER", "")).strip(),
+                source=str(source.get("NAME", "")).strip() if isinstance(source, dict) else "",
+                sectors=tuple(str(z).strip() for z in item.get("ZONE") or []),
+            )
+        )
+    return tuple(entries)
 
 
 def parse_states(

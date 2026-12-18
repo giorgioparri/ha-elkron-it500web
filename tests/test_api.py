@@ -12,7 +12,12 @@ The fake panel reproduces what the captures and the DS9 tests showed:
 - while the module restarts, info.cgi answers HTTP 503;
 - getbreakings.cgi lists alarm memories (CAT 2) and tampers (CAT 1),
   getfailures.cgi lists faults: the web page reads them, so do we, but only
-  when globalstates flags A or F.
+  when globalstates flags A or F;
+- the user code, posted as JSON to access.cgi, raises the session from
+  authlevel 1 to 4 until logout; a wrong code answers NAK with INHIBIT;
+- getctime/setctime/gethistory answer 404 below that level, with the session
+  still valid: /user/info.cgi tells the two apart;
+- gethistory is slow; the web page refreshes the session while it waits.
 """
 
 import asyncio
@@ -21,6 +26,7 @@ import importlib.util
 import json
 import sys
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from aiohttp import ClientSession, DummyCookieJar, web
@@ -70,6 +76,21 @@ DETAILED = {
 # Input 18 flagged A because of a tamper, not an alarm (real answers, 8 Dec 2026).
 BREAKINGS = [{"CAT": 1, "CODE": "Sabotaggio", "DT": 1, "ID": 18, "NAME": "Input 18 - Motion"}]
 FAILURES = [{"CAT": 0, "CODE": "Guasto PSTN", "DT": 0, "ID": 0, "NAME": "Centrale - UC"}]
+CODE = "135790"
+CLOCK = {"DAY": 7, "HR": 8, "MIN": 27, "MT": 10, "SEC": 16, "YR": 19}
+HISTORY = [
+    {
+        "AREA": [],
+        "CAT": 3,
+        "CODE": "Codice valido",
+        "DATE": {"DAY": 7, "HR": 8, "MIN": 27, "MT": 10, "SEC": 15, "YR": 19},
+        "DT": 15,
+        "ID": 0,
+        "NAME": "Web-server - elkron",
+        "USER": "Utente 1 - MASTER",
+        "ZONE": [],
+    }
+]
 
 
 def ack(title, data=None):
@@ -100,6 +121,13 @@ class FakePanel:
         self.idle_timeout = None  # seconds without refresh.cgi before the session drops
         self.login_at = 0.0
         self.refreshed_at = 0.0
+        self.level = -1  # authlevel of the session
+        self.clock = dict(CLOCK)
+        self.history_delay = 0.0
+        # Hours the panel moves its own clock right after each setctime, as its
+        # automatic daylight saving does when a write crosses a change of season.
+        self.season_shifts = []
+        self.content_types = {}  # path -> Content-Type of the last POST
 
     def expire(self):
         if (
@@ -118,6 +146,56 @@ class FakePanel:
     def authorised(self, request):
         self.expire()
         return self.session is not None and self.cookie(request) == self.session
+
+    def leveled(self, request, level):
+        """A page at this level: 404 without a session or below it, as the module does."""
+        if not self.authorised(request) or self.level < level:
+            raise web.HTTPNotFound()
+
+    async def user_info(self, request):
+        self.calls.append("user_info")
+        if not self.authorised(request):
+            raise web.HTTPNotFound()
+        return ack("/user/info.cgi", {"authlevel": self.level})
+
+    async def access(self, request):
+        self.calls.append("access")
+        self.content_types["access"] = request.headers.get("Content-Type")
+        if not self.authorised(request):
+            raise web.HTTPNotFound()
+        if json.loads(await request.text()) != {"code": CODE}:
+            return web.json_response(
+                {
+                    "result": "NAK",
+                    "title": "/spweco/access.cgi",
+                    "info": {"state": "INHIBIT", "time": 60},
+                }
+            )
+        self.level = 4
+        return ack("/spweco/access.cgi", {"authlevel": 4, "userid": 2, "username": "MASTER"})
+
+    async def get_clock(self, request):
+        self.calls.append("getctime")
+        self.leveled(request, 4)
+        return ack("/spweco/getctime.cgi", self.clock)
+
+    async def set_clock(self, request):
+        self.calls.append("setctime")
+        self.content_types["setctime"] = request.headers.get("Content-Type")
+        self.leveled(request, 4)
+        self.clock = json.loads(await request.text())
+        if self.season_shifts:
+            shifted = model.panel_time(self.clock) + timedelta(hours=self.season_shifts.pop(0))
+            self.clock = model.clock_body(shifted)
+        return ack("/spweco/setctime.cgi")
+
+    async def history(self, request):
+        self.calls.append("gethistory")
+        self.content_types["gethistory"] = request.headers.get("Content-Type")
+        self.leveled(request, 2)
+        self.history_body = json.loads(await request.text())
+        await asyncio.sleep(self.history_delay)
+        return ack("/spweco/gethistory.cgi", HISTORY)
 
     async def info(self, request):
         self.calls.append("info")
@@ -151,6 +229,7 @@ class FakePanel:
         ):
             return nak("/user/login.cgi")
         self.session = self.token
+        self.level = 1
         self.login_at = self.refreshed_at = time.monotonic()
         return ack("/user/login.cgi", {"authlevel": 1, "userid": -1, "username": "..."})
 
@@ -160,6 +239,7 @@ class FakePanel:
             raise web.HTTPLengthRequired()
         if self.authorised(request):
             self.session = None
+            self.level = -1
             self.logout_at = time.monotonic()
         return ack("/user/logout.cgi")
 
@@ -227,6 +307,11 @@ class FakePanel:
         app.router.add_get("/spweco/detailedstates.cgi", self.detailedstates)
         app.router.add_get("/spweco/getbreakings.cgi", self.breakings)
         app.router.add_get("/spweco/getfailures.cgi", self.failures)
+        app.router.add_get("/user/info.cgi", self.user_info)
+        app.router.add_post("/spweco/access.cgi", self.access)
+        app.router.add_get("/spweco/getctime.cgi", self.get_clock)
+        app.router.add_post("/spweco/setctime.cgi", self.set_clock)
+        app.router.add_post("/spweco/gethistory.cgi", self.history)
         return app
 
 
@@ -575,6 +660,169 @@ def test_structure_read_inside_open_session():
     structure = run(panel, body)
     assert sorted(structure.inputs) == [18, 24]
     assert panel.calls.count("login") == 1
+
+
+def test_page_above_level_is_not_a_lost_session():
+    # getctime.cgi needs the code: at the base level the module answers 404,
+    # but the session is still valid and must not be reopened.
+    panel = FakePanel()
+    structure = model.parse_structure(STRUCTURE)
+
+    async def body(client):
+        await client.open_session()
+        try:
+            await client._in_open_session(lambda: client._get_data("/spweco/getctime.cgi"))
+        except api.AccessDenied:
+            assert client.connected
+        else:
+            raise AssertionError("expected AccessDenied")
+        state = await client.read_open_states(structure)
+        await client.close_session()
+        return state
+
+    state = run(panel, body)
+    assert state.inputs[24].open
+    assert panel.calls.count("login") == 1
+    assert "user_info" in panel.calls
+
+
+def test_read_clock_in_short_session():
+    panel = FakePanel()
+    clock = run(panel, lambda c: c.read_clock(CODE))
+    assert clock == model.panel_time(CLOCK)
+    assert panel.calls.index("access") < panel.calls.index("getctime")
+    assert panel.content_types["access"] == "application/json"
+    assert panel.calls[-1] == "logout" and panel.session is None
+
+
+def test_code_leaves_the_open_session():
+    # After a code, the open session is logged out: the next one starts at
+    # the base level, so Home Assistant never stays connected with the code.
+    panel = FakePanel()
+    structure = model.parse_structure(STRUCTURE)
+
+    async def body(client):
+        await client.open_session()
+        clock = await client.read_clock(CODE)
+        assert not client.connected and panel.session is None
+        await client.open_session()
+        assert panel.level == 1
+        state = await client.read_open_states(structure)
+        await client.close_session()
+        return clock, state
+
+    clock, state = run(panel, body)
+    assert clock == model.panel_time(CLOCK)
+    assert state.inputs[24].open
+    assert panel.calls.count("login") == 2
+    assert panel.calls.count("access") == 1
+
+
+def test_wrong_code_is_sent_once():
+    panel = FakePanel()
+
+    async def body(client):
+        try:
+            await client.read_clock("000000")
+        except api.InvalidCode as err:
+            assert err.locked_for == 60
+            assert "000000" not in str(err)
+            return
+        raise AssertionError("expected InvalidCode")
+
+    run(panel, body)
+    assert panel.calls.count("access") == 1
+    assert "getctime" not in panel.calls
+    assert panel.calls[-1] == "logout" and panel.session is None
+
+
+def test_wrong_code_keeps_the_open_session():
+    # A refused code leaves the session at the base level: nothing to leave.
+    panel = FakePanel()
+
+    async def body(client):
+        await client.open_session()
+        try:
+            await client.read_clock("000000")
+        except api.InvalidCode:
+            assert client.connected
+        else:
+            raise AssertionError("expected InvalidCode")
+        await client.close_session()
+
+    run(panel, body)
+    assert panel.calls.count("login") == 1 and panel.calls.count("logout") == 1
+
+
+def test_set_clock():
+    panel = FakePanel()
+    when = datetime(2026, 12, 18, 19, 5, 3)
+    clock = run(panel, lambda c: c.set_clock(CODE, when))
+    assert panel.clock == {"DAY": 18, "MT": 12, "YR": 26, "HR": 19, "MIN": 5, "SEC": 3}
+    assert panel.content_types["setctime"] == "application/json"
+    assert clock == when
+    calls = panel.calls
+    assert calls.index("access") < calls.index("setctime") < calls.index("getctime")
+    assert calls.count("setctime") == 1
+    assert panel.session is None
+
+
+def test_set_clock_writes_again_after_a_season_change():
+    # After a reset the panel believes it is in summer: the first write to a
+    # winter date is followed by its own change back to standard time.
+    panel = FakePanel()
+    panel.season_shifts = [-1]
+    when = datetime(2026, 12, 18, 21, 35, 28)
+    clock = run(panel, lambda c: c.set_clock(CODE, when))
+    assert clock == when
+    assert panel.calls.count("setctime") == 2
+    assert panel.calls.count("access") == 1
+    assert panel.session is None
+
+
+def test_set_clock_writes_again_only_once():
+    panel = FakePanel()
+    panel.season_shifts = [-1, -1]
+    when = datetime(2026, 12, 18, 21, 35, 28)
+    clock = run(panel, lambda c: c.set_clock(CODE, when))
+    assert clock == when - timedelta(hours=1)
+    assert panel.calls.count("setctime") == 2
+    assert panel.session is None
+
+
+def test_set_clock_refuses_dates_before_any_request():
+    panel = FakePanel()
+    try:
+        run(panel, lambda c: c.set_clock(CODE, datetime(2009, 12, 31)))
+    except ValueError:
+        assert panel.calls == []
+        return
+    raise AssertionError("expected ValueError")
+
+
+def test_read_history():
+    panel = FakePanel()
+    panel.history_delay = 0.35
+    api.HISTORY_REFRESH_EVERY = 0.1
+    clock, entries = run(panel, lambda c: c.read_history(CODE, 30))
+    assert clock == model.panel_time(CLOCK)
+    assert [e.description for e in entries] == ["Codice valido"]
+    assert panel.history_body == {"event": 0, "period": 30}
+    assert panel.content_types["gethistory"] == "application/json"
+    # The session is refreshed while the module builds the history.
+    start = panel.calls.index("gethistory")
+    assert "refresh" in panel.calls[start:]
+    assert panel.calls[-1] == "logout" and panel.session is None
+
+
+def test_history_period_checked():
+    panel = FakePanel()
+    try:
+        run(panel, lambda c: c.read_history(CODE, 2))
+    except ValueError:
+        assert panel.calls == []
+        return
+    raise AssertionError("expected ValueError")
 
 
 def test_unreachable_panel():

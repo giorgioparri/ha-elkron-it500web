@@ -64,3 +64,21 @@ DEFAULT_INPUT_TYPE = "opening"
 
 # Fixed, language-independent object ids.
 ENTITY_PREFIX = "elkron"
+
+# User code: typed for each operation that needs it, never stored. Digits only,
+# with a loose length check: the panel itself rejects a wrong code.
+CODE_PATTERN = r"^[0-9]{4,8}$"
+
+# Actions.
+SERVICE_READ_CLOCK = "read_panel_clock"
+SERVICE_SYNC_CLOCK = "sync_panel_clock"
+SERVICE_GET_HISTORY = "get_history"
+ATTR_CONFIG_ENTRY_ID = "config_entry_id"
+ATTR_CODE = "code"
+ATTR_PERIOD = "period"
+DEFAULT_HISTORY_PERIOD = 7
+
+# A panel clock further than this from Home Assistant's raises a repair issue.
+# It loses the time when both mains and battery are disconnected.
+CLOCK_TOLERANCE = timedelta(minutes=5)
+CLOCK_ISSUE = "clock_offset"

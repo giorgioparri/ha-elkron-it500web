@@ -131,6 +131,15 @@
         "persistent": "Dauerhafte Sitzung (empfohlen: Änderungen innerhalb von 4–5 s, App gesperrt)",
         "polling": "Abfrage (App nutzbar, Änderungen verspätet, nicht empfohlen)"
       }
+    },
+    "period": {
+      "options": {
+        "1": "Letzter Tag",
+        "7": "Letzte 7 Tage",
+        "30": "Letzte 30 Tage",
+        "90": "Letzte 90 Tage",
+        "365": "Letztes Jahr"
+      }
     }
   },
   "entity": {
@@ -186,6 +195,116 @@
     "switch": {
       "release": {
         "name": "Modul freigeben"
+      }
+    },
+    "sensor": {
+      "panel_clock": {
+        "name": "Uhr der Zentrale"
+      },
+      "clock_offset": {
+        "name": "Abweichung der Uhr"
+      }
+    }
+  },
+  "services": {
+    "read_panel_clock": {
+      "name": "Uhr der Zentrale lesen",
+      "description": "Liest die Uhr der Zentrale mit dem Benutzercode und aktualisiert die Uhr-Sensoren.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Code, den du am Bedienteil eingibst. Wird einmal an die Zentrale gesendet und nie gespeichert. Ein akzeptierter Code kann dem Ereignisspeicher der Zentrale einen Eintrag „gültiger Code“ hinzufügen."
+        }
+      }
+    },
+    "sync_panel_clock": {
+      "name": "Uhr der Zentrale synchronisieren",
+      "description": "Stellt die Uhr der Zentrale mit dem Benutzercode auf die Ortszeit von Home Assistant.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Code, den du am Bedienteil eingibst. Wird einmal an die Zentrale gesendet und nie gespeichert. Ein akzeptierter Code kann dem Ereignisspeicher der Zentrale einen Eintrag „gültiger Code“ hinzufügen."
+        }
+      }
+    },
+    "get_history": {
+      "name": "Ereignisspeicher lesen",
+      "description": "Liest den Ereignisspeicher der Zentrale mit dem Benutzercode. Dauert 15–20 Sekunden. Die Einträge kommen in der Reihenfolge des Ereignisspeichers, der neueste zuerst. Solange die Uhr der Zentrale falsch geht, erscheinen neuere Ereignisse nur mit einem langen Zeitraum.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Code, den du am Bedienteil eingibst. Wird einmal an die Zentrale gesendet und nie gespeichert. Ein akzeptierter Code kann dem Ereignisspeicher der Zentrale einen Eintrag „gültiger Code“ hinzufügen."
+        },
+        "period": {
+          "name": "Zeitraum",
+          "description": "Wie viele Tage zurück."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_code": {
+      "message": "Die Zentrale hat den Benutzercode abgelehnt."
+    },
+    "code_locked": {
+      "message": "Die Zentrale hat den Benutzercode abgelehnt und den Zugang für {seconds} Sekunden gesperrt. Warte, bevor du es erneut versuchst."
+    },
+    "access_denied": {
+      "message": "Die Zentrale hat die Anfrage auf dieser Zugangsstufe abgelehnt."
+    },
+    "panel_busy": {
+      "message": "Das Modul wird von der Weboberfläche, der App oder Hi-Connect verwendet. Schließe sie oder warte und versuche es erneut."
+    },
+    "cannot_connect": {
+      "message": "Das Modul ist nicht erreichbar."
+    },
+    "panel_error": {
+      "message": "Unerwartete Antwort des Moduls: {error}"
+    },
+    "entry_not_found": {
+      "message": "Kein Elkron-IT500WEB-Eintrag mit dieser ID."
+    },
+    "entry_not_loaded": {
+      "message": "Der Elkron-IT500WEB-Eintrag ist nicht geladen."
+    }
+  },
+  "issues": {
+    "clock_offset": {
+      "title": "Die Uhr der Zentrale geht falsch",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Uhr der Zentrale synchronisieren",
+            "description": "Die Uhr der Zentrale zeigt {panel_clock}, Home Assistant {ha_clock}. Gib den Benutzercode ein, um die Uhr der Zentrale auf die Zeit von Home Assistant zu stellen. Der Code wird einmal gesendet und nie gespeichert.",
+            "data": {
+              "code": "Benutzercode"
+            }
+          }
+        },
+        "error": {
+          "invalid_code": "Die Zentrale hat den Benutzercode abgelehnt.",
+          "code_locked": "Die Zentrale hat den Benutzercode abgelehnt und den Zugang für {seconds} Sekunden gesperrt. Warte, bevor du es erneut versuchst.",
+          "access_denied": "Die Zentrale hat die Anfrage auf dieser Zugangsstufe abgelehnt.",
+          "panel_busy": "Das Modul wird von der Weboberfläche, der App oder Hi-Connect verwendet. Schließe sie oder warte und versuche es erneut.",
+          "cannot_connect": "Das Modul ist nicht erreichbar.",
+          "code_format": "Der Code hat 4 bis 8 Ziffern.",
+          "unknown": "Unerwarteter Fehler, siehe Protokoll."
+        },
+        "abort": {
+          "not_loaded": "Der Elkron-IT500WEB-Eintrag ist nicht geladen."
+        }
       }
     }
   }
