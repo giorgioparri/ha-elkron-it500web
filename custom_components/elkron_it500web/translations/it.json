@@ -55,16 +55,18 @@
       },
       "arm_modes": {
         "title": "Modalità di inserimento",
-        "description": "Fuori casa inserisce sempre tutti i settori. Scegli i settori che inseriscono A casa, Notte e Vacanza; una modalità lasciata vuota non viene offerta. L'inserimento aggiunge solo settori: per passare a una modalità con meno settori, prima disinserisci.",
+        "description": "Fuori casa inserisce sempre tutti i settori. Scegli i settori che inseriscono A casa, Notte, Vacanza e Personalizzato; una modalità lasciata vuota non viene offerta. L'inserimento aggiunge solo settori: per passare a una modalità con meno settori, prima disinserisci. Ogni settore ha anche una sua entità, per inserirlo o disinserirlo da solo.",
         "data": {
           "home": "A casa",
           "night": "Notte",
-          "vacation": "Vacanza"
+          "vacation": "Vacanza",
+          "custom": "Personalizzato"
         },
         "data_description": {
           "home": "Settori inseriti da A casa.",
           "night": "Settori inseriti da Notte.",
-          "vacation": "Settori inseriti da Vacanza."
+          "vacation": "Settori inseriti da Vacanza.",
+          "custom": "Settori inseriti da Personalizzato."
         }
       },
       "reauth_confirm": {
@@ -131,16 +133,18 @@
       },
       "arm_modes": {
         "title": "Modalità di inserimento",
-        "description": "Fuori casa inserisce sempre tutti i settori. Scegli i settori che inseriscono A casa, Notte e Vacanza; una modalità lasciata vuota non viene offerta. L'inserimento aggiunge solo settori: per passare a una modalità con meno settori, prima disinserisci.",
+        "description": "Fuori casa inserisce sempre tutti i settori. Scegli i settori che inseriscono A casa, Notte, Vacanza e Personalizzato; una modalità lasciata vuota non viene offerta. L'inserimento aggiunge solo settori: per passare a una modalità con meno settori, prima disinserisci. Ogni settore ha anche una sua entità, per inserirlo o disinserirlo da solo.",
         "data": {
           "home": "A casa",
           "night": "Notte",
-          "vacation": "Vacanza"
+          "vacation": "Vacanza",
+          "custom": "Personalizzato"
         },
         "data_description": {
           "home": "Settori inseriti da A casa.",
           "night": "Settori inseriti da Notte.",
-          "vacation": "Settori inseriti da Vacanza."
+          "vacation": "Settori inseriti da Vacanza.",
+          "custom": "Settori inseriti da Personalizzato."
         }
       }
     },
@@ -193,7 +197,8 @@
         "away": "Fuori casa (tutti i settori)",
         "home": "A casa",
         "night": "Notte",
-        "vacation": "Vacanza"
+        "vacation": "Vacanza",
+        "custom": "Personalizzato"
       }
     }
   },
@@ -322,7 +327,7 @@
         },
         "mode": {
           "name": "Modalità",
-          "description": "Fuori casa inserisce tutti i settori; A casa, Notte e Vacanza i settori scelti nelle opzioni. Usa questa oppure i settori."
+          "description": "Fuori casa inserisce tutti i settori; A casa, Notte, Vacanza e Personalizzato i settori scelti nelle opzioni. Usa questa oppure i settori."
         },
         "sectors": {
           "name": "Settori",

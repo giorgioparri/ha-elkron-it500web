@@ -26,7 +26,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import CONF_INPUTS, CONF_SECTORS, DEFAULT_INPUT_TYPE
 from .coordinator import ElkronConfigEntry, ElkronCoordinator
-from .entity import ElkronEntity
+from .entity import ElkronEntity, input_key, sector_inputs
 from .model import PanelEvent, default_sector_class, sector_state
 
 
@@ -70,7 +70,7 @@ class ElkronInputSensor(ElkronEntity, BinarySensorEntity):
     """An input: on when open (contacts) or detecting (motion)."""
 
     def __init__(self, coordinator: ElkronCoordinator, number: int, options: dict) -> None:
-        super().__init__(coordinator, BINARY_SENSOR_DOMAIN, f"input_{number:02d}")
+        super().__init__(coordinator, BINARY_SENSOR_DOMAIN, input_key(number))
         self._number = number
         panel_name = coordinator.structure.inputs[number].name
         self._attr_name = options.get("name") or panel_name
@@ -97,6 +97,9 @@ class ElkronInputSensor(ElkronEntity, BinarySensorEntity):
 class ElkronSectorSensor(ElkronEntity, BinarySensorEntity):
     """A sector: on when any of its inputs is open; computed from the inputs."""
 
+    # The list of inputs changes only with the panel programming: not recorded.
+    _unrecorded_attributes = frozenset({"inputs", "input_numbers"})
+
     def __init__(
         self, coordinator: ElkronCoordinator, number: int, options: dict, default_class: str
     ) -> None:
@@ -121,6 +124,7 @@ class ElkronSectorSensor(ElkronEntity, BinarySensorEntity):
             "alarm": state.alarm,
             "tamper": state.tamper,
             "excluded": state.excluded,
+            **sector_inputs(self.coordinator, self._number),
         }
 
 

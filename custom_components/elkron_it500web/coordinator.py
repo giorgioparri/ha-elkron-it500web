@@ -224,6 +224,13 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
                 self._transition = None
         return state
 
+    def sector_transition(self, sector: int) -> str | None:
+        """Arming or disarming, when the pending command concerns this sector."""
+        transition = self.transition
+        if transition is None or self._transition is None or sector not in self._transition[1]:
+            return None
+        return transition
+
     @property
     def transition(self) -> str | None:
         """Arming or disarming, while the panel has not shown the command yet."""
@@ -360,12 +367,25 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
         return False
 
     async def async_arm(
-        self, code: str, sectors: Iterable[int], *, allow_open: bool = False
+        self,
+        code: str,
+        sectors: Iterable[int],
+        *,
+        allow_open: bool = False,
+        keep_armed: bool = False,
     ) -> list[int]:
-        """Arm the sectors not yet armed; returns them. Never disarms a sector."""
+        """Arm the sectors not yet armed; returns them. Never disarms a sector.
+
+        keep_armed: the sectors are added to those already armed (a sector's own
+        entity); otherwise any other armed sector makes the request fail.
+        """
         assert self.structure is not None and self.data is not None
+        expected = self._expected()
+        target = set(sectors)
+        if keep_armed:
+            target |= expected.armed_sectors & set(self.structure.sectors)
         try:
-            to_arm = sectors_to_arm(self._expected(), self.structure, sectors)
+            to_arm = sectors_to_arm(expected, self.structure, target)
         except WouldDisarmError as err:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
@@ -393,10 +413,12 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
         await self._send(lambda: self.client.arm(code, to_arm), "arming", to_arm)
         return sorted(to_arm)
 
-    async def async_disarm(self, code: str) -> list[int]:
-        """Disarm every armed sector; returns them."""
+    async def async_disarm(self, code: str, sectors: Iterable[int] | None = None) -> list[int]:
+        """Disarm these sectors, or every armed sector; returns those sent."""
         assert self.structure is not None and self.data is not None
         armed = frozenset(self._expected().armed_sectors & set(self.structure.sectors))
+        if sectors is not None:
+            armed &= frozenset(sectors)
         if not armed:
             return []
         await self._send(lambda: self.client.disarm(code, armed), "disarming", armed)

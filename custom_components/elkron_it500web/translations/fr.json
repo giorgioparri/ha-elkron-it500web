@@ -55,16 +55,18 @@
       },
       "arm_modes": {
         "title": "Modes de mise en service",
-        "description": "Absent met toujours en service tous les secteurs. Choisissez les secteurs que mettent en service Domicile, Nuit et Vacances ; un mode laissé vide n'est pas proposé. La mise en service ne fait qu'ajouter des secteurs : pour passer à un mode avec moins de secteurs, désactivez d'abord.",
+        "description": "Absent met toujours en service tous les secteurs. Choisissez les secteurs que mettent en service Domicile, Nuit, Vacances et Personnalisé ; un mode laissé vide n'est pas proposé. La mise en service ne fait qu'ajouter des secteurs : pour passer à un mode avec moins de secteurs, désactivez d'abord. Chaque secteur a aussi sa propre entité, pour le mettre en service ou le désactiver seul.",
         "data": {
           "home": "Domicile",
           "night": "Nuit",
-          "vacation": "Vacances"
+          "vacation": "Vacances",
+          "custom": "Personnalisé"
         },
         "data_description": {
           "home": "Secteurs mis en service par Domicile.",
           "night": "Secteurs mis en service par Nuit.",
-          "vacation": "Secteurs mis en service par Vacances."
+          "vacation": "Secteurs mis en service par Vacances.",
+          "custom": "Secteurs mis en service par Personnalisé."
         }
       },
       "reauth_confirm": {
@@ -131,16 +133,18 @@
       },
       "arm_modes": {
         "title": "Modes de mise en service",
-        "description": "Absent met toujours en service tous les secteurs. Choisissez les secteurs que mettent en service Domicile, Nuit et Vacances ; un mode laissé vide n'est pas proposé. La mise en service ne fait qu'ajouter des secteurs : pour passer à un mode avec moins de secteurs, désactivez d'abord.",
+        "description": "Absent met toujours en service tous les secteurs. Choisissez les secteurs que mettent en service Domicile, Nuit, Vacances et Personnalisé ; un mode laissé vide n'est pas proposé. La mise en service ne fait qu'ajouter des secteurs : pour passer à un mode avec moins de secteurs, désactivez d'abord. Chaque secteur a aussi sa propre entité, pour le mettre en service ou le désactiver seul.",
         "data": {
           "home": "Domicile",
           "night": "Nuit",
-          "vacation": "Vacances"
+          "vacation": "Vacances",
+          "custom": "Personnalisé"
         },
         "data_description": {
           "home": "Secteurs mis en service par Domicile.",
           "night": "Secteurs mis en service par Nuit.",
-          "vacation": "Secteurs mis en service par Vacances."
+          "vacation": "Secteurs mis en service par Vacances.",
+          "custom": "Secteurs mis en service par Personnalisé."
         }
       }
     },
@@ -193,7 +197,8 @@
         "away": "Absent (tous les secteurs)",
         "home": "Domicile",
         "night": "Nuit",
-        "vacation": "Vacances"
+        "vacation": "Vacances",
+        "custom": "Personnalisé"
       }
     }
   },
@@ -322,7 +327,7 @@
         },
         "mode": {
           "name": "Mode",
-          "description": "Absent met en service tous les secteurs ; Domicile, Nuit et Vacances les secteurs choisis dans les options. Utilisez soit ce champ, soit les secteurs."
+          "description": "Absent met en service tous les secteurs ; Domicile, Nuit, Vacances et Personnalisé les secteurs choisis dans les options. Utilisez soit ce champ, soit les secteurs."
         },
         "sectors": {
           "name": "Secteurs",

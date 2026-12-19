@@ -15,9 +15,10 @@ CONF_FIRMWARE = "firmware"  # cver from /sys/info.cgi
 CONF_INPUTS = "inputs"  # {"<number>": {"name": str, "type": str}}
 CONF_SECTORS = "sectors"  # {"<number>": {"name": str, "class": str}}
 # Sectors armed by each partial mode of the alarm panel entity; a mode with no
-# sectors is not offered. Away always arms every sector.
-CONF_ARM_MODES = "arm_modes"  # {"home": [numbers], "night": [...], "vacation": [...]}
-ARM_MODES = ["home", "night", "vacation"]
+# sectors is not offered. Away always arms every sector. Armed sectors that
+# match no mode show as custom bypass too.
+CONF_ARM_MODES = "arm_modes"  # {"home": [numbers], "night": [...], "vacation": [...], ...}
+ARM_MODES = ["home", "night", "vacation", "custom"]
 CONF_REREAD = "reread_structure"
 
 # How Home Assistant reads the module.

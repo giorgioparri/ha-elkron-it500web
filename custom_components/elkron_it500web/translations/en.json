@@ -55,16 +55,18 @@
       },
       "arm_modes": {
         "title": "Arming modes",
-        "description": "Away always arms every sector. Choose the sectors that Home, Night and Vacation arm; a mode left empty is not offered. Arming only adds sectors: to go to a mode with fewer sectors, disarm first.",
+        "description": "Away always arms every sector. Choose the sectors that Home, Night, Vacation and Custom arm; a mode left empty is not offered. Arming only adds sectors: to go to a mode with fewer sectors, disarm first. Each sector also has its own entity, to arm or disarm it alone.",
         "data": {
           "home": "Home",
           "night": "Night",
-          "vacation": "Vacation"
+          "vacation": "Vacation",
+          "custom": "Custom"
         },
         "data_description": {
           "home": "Sectors armed by Home.",
           "night": "Sectors armed by Night.",
-          "vacation": "Sectors armed by Vacation."
+          "vacation": "Sectors armed by Vacation.",
+          "custom": "Sectors armed by Custom."
         }
       },
       "reauth_confirm": {
@@ -131,16 +133,18 @@
       },
       "arm_modes": {
         "title": "Arming modes",
-        "description": "Away always arms every sector. Choose the sectors that Home, Night and Vacation arm; a mode left empty is not offered. Arming only adds sectors: to go to a mode with fewer sectors, disarm first.",
+        "description": "Away always arms every sector. Choose the sectors that Home, Night, Vacation and Custom arm; a mode left empty is not offered. Arming only adds sectors: to go to a mode with fewer sectors, disarm first. Each sector also has its own entity, to arm or disarm it alone.",
         "data": {
           "home": "Home",
           "night": "Night",
-          "vacation": "Vacation"
+          "vacation": "Vacation",
+          "custom": "Custom"
         },
         "data_description": {
           "home": "Sectors armed by Home.",
           "night": "Sectors armed by Night.",
-          "vacation": "Sectors armed by Vacation."
+          "vacation": "Sectors armed by Vacation.",
+          "custom": "Sectors armed by Custom."
         }
       }
     },
@@ -193,7 +197,8 @@
         "away": "Away (all sectors)",
         "home": "Home",
         "night": "Night",
-        "vacation": "Vacation"
+        "vacation": "Vacation",
+        "custom": "Custom"
       }
     }
   },
@@ -322,7 +327,7 @@
         },
         "mode": {
           "name": "Mode",
-          "description": "Away arms every sector; Home, Night and Vacation the sectors chosen in the options. Use either this or the sectors."
+          "description": "Away arms every sector; Home, Night, Vacation and Custom the sectors chosen in the options. Use either this or the sectors."
         },
         "sectors": {
           "name": "Sectors",

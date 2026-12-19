@@ -55,16 +55,18 @@
       },
       "arm_modes": {
         "title": "Scharfschaltmodi",
-        "description": "Abwesend schaltet immer alle Bereiche scharf. Wählen Sie die Bereiche, die Zuhause, Nacht und Urlaub scharf schalten; ein leer gelassener Modus wird nicht angeboten. Scharfschalten fügt nur Bereiche hinzu: Um zu einem Modus mit weniger Bereichen zu wechseln, zuerst unscharf schalten.",
+        "description": "Abwesend schaltet immer alle Bereiche scharf. Wählen Sie die Bereiche, die Zuhause, Nacht, Urlaub und Benutzerdefiniert scharf schalten; ein leer gelassener Modus wird nicht angeboten. Scharfschalten fügt nur Bereiche hinzu: Um zu einem Modus mit weniger Bereichen zu wechseln, zuerst unscharf schalten. Jeder Bereich hat außerdem eine eigene Entität, um ihn allein scharf oder unscharf zu schalten.",
         "data": {
           "home": "Zuhause",
           "night": "Nacht",
-          "vacation": "Urlaub"
+          "vacation": "Urlaub",
+          "custom": "Benutzerdefiniert"
         },
         "data_description": {
           "home": "Von Zuhause scharf geschaltete Bereiche.",
           "night": "Von Nacht scharf geschaltete Bereiche.",
-          "vacation": "Von Urlaub scharf geschaltete Bereiche."
+          "vacation": "Von Urlaub scharf geschaltete Bereiche.",
+          "custom": "Von Benutzerdefiniert scharf geschaltete Bereiche."
         }
       },
       "reauth_confirm": {
@@ -131,16 +133,18 @@
       },
       "arm_modes": {
         "title": "Scharfschaltmodi",
-        "description": "Abwesend schaltet immer alle Bereiche scharf. Wählen Sie die Bereiche, die Zuhause, Nacht und Urlaub scharf schalten; ein leer gelassener Modus wird nicht angeboten. Scharfschalten fügt nur Bereiche hinzu: Um zu einem Modus mit weniger Bereichen zu wechseln, zuerst unscharf schalten.",
+        "description": "Abwesend schaltet immer alle Bereiche scharf. Wählen Sie die Bereiche, die Zuhause, Nacht, Urlaub und Benutzerdefiniert scharf schalten; ein leer gelassener Modus wird nicht angeboten. Scharfschalten fügt nur Bereiche hinzu: Um zu einem Modus mit weniger Bereichen zu wechseln, zuerst unscharf schalten. Jeder Bereich hat außerdem eine eigene Entität, um ihn allein scharf oder unscharf zu schalten.",
         "data": {
           "home": "Zuhause",
           "night": "Nacht",
-          "vacation": "Urlaub"
+          "vacation": "Urlaub",
+          "custom": "Benutzerdefiniert"
         },
         "data_description": {
           "home": "Von Zuhause scharf geschaltete Bereiche.",
           "night": "Von Nacht scharf geschaltete Bereiche.",
-          "vacation": "Von Urlaub scharf geschaltete Bereiche."
+          "vacation": "Von Urlaub scharf geschaltete Bereiche.",
+          "custom": "Von Benutzerdefiniert scharf geschaltete Bereiche."
         }
       }
     },
@@ -193,7 +197,8 @@
         "away": "Abwesend (alle Bereiche)",
         "home": "Zuhause",
         "night": "Nacht",
-        "vacation": "Urlaub"
+        "vacation": "Urlaub",
+        "custom": "Benutzerdefiniert"
       }
     }
   },
@@ -322,7 +327,7 @@
         },
         "mode": {
           "name": "Modus",
-          "description": "Abwesend schaltet alle Bereiche scharf; Zuhause, Nacht und Urlaub die in den Optionen gewählten Bereiche. Entweder dies oder die Bereiche verwenden."
+          "description": "Abwesend schaltet alle Bereiche scharf; Zuhause, Nacht, Urlaub und Benutzerdefiniert die in den Optionen gewählten Bereiche. Entweder dies oder die Bereiche verwenden."
         },
         "sectors": {
           "name": "Bereiche",
