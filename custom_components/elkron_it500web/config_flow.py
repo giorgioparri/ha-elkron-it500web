@@ -2,7 +2,10 @@
 
 Connection first, then the reading mode (a persistent session, the default,
 or polling, with its session duration and interval), then one page with a
-name per input, one with a type per input, and one with a name per sector.
+name per input, one with a type per input, one with a name per sector, one
+with a device class per sector ("automatic" follows its inputs), and one with
+the sectors of each partial arming mode (home, night, vacation; a mode left
+empty is not offered).
 In polling mode the interval must be at least three times the session
 duration, so the module stays free most of the time. Every field is prefilled with what the
 panel returns: nothing is guessed from the panel's names. The option pages are
@@ -31,6 +34,7 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -49,6 +53,8 @@ from .api import (
     hash_password,
 )
 from .const import (
+    ARM_MODES,
+    CONF_ARM_MODES,
     CONF_FIRMWARE,
     CONF_INPUTS,
     CONF_MODE,
@@ -69,6 +75,7 @@ from .const import (
     MIN_SESSION_DURATION,
     MODE_POLLING,
     MODES,
+    SECTOR_CLASSES,
     min_scan_interval,
 )
 from .model import PlantStructure
@@ -77,6 +84,15 @@ PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWO
 TYPE_SELECTOR = SelectSelector(
     SelectSelectorConfig(
         options=INPUT_TYPES, translation_key="input_type", mode=SelectSelectorMode.DROPDOWN
+    )
+)
+# "auto": no class stored, the sector's inputs decide.
+SECTOR_AUTO = "auto"
+SECTOR_CLASS_SELECTOR = SelectSelector(
+    SelectSelectorConfig(
+        options=[SECTOR_AUTO, *SECTOR_CLASSES],
+        translation_key="sector_class",
+        mode=SelectSelectorMode.DROPDOWN,
     )
 )
 MODE_SELECTOR = SelectSelector(
@@ -134,6 +150,7 @@ class _SharedSteps:
     _structure: PlantStructure
     _inputs: dict[str, dict[str, str]]
     _sectors: dict[str, dict[str, str]]
+    _arm_modes: dict[str, list[int]]
     _mode: str
     _session_duration: int
     _scan_interval: int
@@ -211,7 +228,7 @@ class _SharedSteps:
         if user_input is not None:
             for label, name in user_input.items():
                 self._sectors.setdefault(str(_number(label)), {})["name"] = name.strip()
-            return await self._async_finish()
+            return await self.async_step_sector_types()
         schema = {
             vol.Required(
                 _label(number, item.name),
@@ -220,6 +237,59 @@ class _SharedSteps:
             for number, item in sorted(self._structure.sectors.items())
         }
         return self.async_show_form(step_id="sectors", data_schema=vol.Schema(schema))
+
+    def _sector_label(self, number: int) -> str:
+        name = self._sectors.get(str(number), {}).get("name")
+        return _label(number, name or self._structure.sectors[number].name)
+
+    async def async_step_sector_types(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            for label, kind in user_input.items():
+                sector = self._sectors.setdefault(str(_number(label)), {})
+                if kind == SECTOR_AUTO:
+                    sector.pop("class", None)
+                else:
+                    sector["class"] = kind
+            return await self.async_step_arm_modes()
+        schema = {
+            vol.Required(
+                self._sector_label(number),
+                default=self._sectors.get(str(number), {}).get("class", SECTOR_AUTO),
+            ): SECTOR_CLASS_SELECTOR
+            for number in sorted(self._structure.sectors)
+        }
+        return self.async_show_form(step_id="sector_types", data_schema=vol.Schema(schema))
+
+    async def async_step_arm_modes(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        known = set(self._structure.sectors)
+        if user_input is not None:
+            self._arm_modes = {
+                mode: sorted(int(n) for n in user_input.get(mode, []) if int(n) in known)
+                for mode in ARM_MODES
+            }
+            return await self._async_finish()
+        selector = SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(value=str(number), label=self._sector_label(number))
+                    for number in sorted(known)
+                ],
+                multiple=True,
+                mode=SelectSelectorMode.LIST,
+            )
+        )
+        schema = {
+            vol.Optional(
+                mode,
+                default=[str(n) for n in self._arm_modes.get(mode, []) if n in known],
+            ): selector
+            for mode in ARM_MODES
+        }
+        return self.async_show_form(step_id="arm_modes", data_schema=vol.Schema(schema))
 
 
 class ElkronConfigFlow(_SharedSteps, ConfigFlow, domain=DOMAIN):
@@ -230,6 +300,7 @@ class ElkronConfigFlow(_SharedSteps, ConfigFlow, domain=DOMAIN):
         self._title = ""
         self._inputs = {}
         self._sectors = {}
+        self._arm_modes = {}
         self._mode = DEFAULT_MODE
         self._session_duration = DEFAULT_SESSION_DURATION
         self._scan_interval = DEFAULT_SCAN_INTERVAL
@@ -287,6 +358,7 @@ class ElkronConfigFlow(_SharedSteps, ConfigFlow, domain=DOMAIN):
                 CONF_SCAN_INTERVAL: self._scan_interval,
                 CONF_INPUTS: self._inputs,
                 CONF_SECTORS: self._sectors,
+                CONF_ARM_MODES: self._arm_modes,
             },
         )
 
@@ -323,6 +395,7 @@ class ElkronConfigFlow(_SharedSteps, ConfigFlow, domain=DOMAIN):
 
 class ElkronOptionsFlow(_SharedSteps, OptionsFlow):
     def __init__(self) -> None:
+        self._arm_modes = {}
         self._mode = DEFAULT_MODE
         self._session_duration = DEFAULT_SESSION_DURATION
         self._scan_interval = DEFAULT_SCAN_INTERVAL
@@ -360,6 +433,10 @@ class ElkronOptionsFlow(_SharedSteps, OptionsFlow):
             )
             self._inputs = {k: dict(v) for k, v in entry.options.get(CONF_INPUTS, {}).items()}
             self._sectors = {k: dict(v) for k, v in entry.options.get(CONF_SECTORS, {}).items()}
+            self._arm_modes = {
+                mode: list(numbers)
+                for mode, numbers in entry.options.get(CONF_ARM_MODES, {}).items()
+            }
             coordinator = getattr(entry, "runtime_data", None)
             if user_input.get(CONF_REREAD) or coordinator is None:
                 try:
@@ -386,5 +463,6 @@ class ElkronOptionsFlow(_SharedSteps, OptionsFlow):
                 CONF_SCAN_INTERVAL: self._scan_interval,
                 CONF_INPUTS: self._inputs,
                 CONF_SECTORS: self._sectors,
+                CONF_ARM_MODES: self._arm_modes,
             }
         )

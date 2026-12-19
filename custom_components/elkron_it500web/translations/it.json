@@ -49,6 +49,24 @@
         "title": "Nomi dei settori",
         "description": "Ogni campo riporta il numero del settore e il nome memorizzato nella centrale."
       },
+      "sector_types": {
+        "title": "Tipi dei settori",
+        "description": "Scegli cosa mostra ogni settore. **Automatico** segue i suoi ingressi: movimento se sono tutti rilevatori di movimento, apertura se nessuno lo è, sicurezza (non sicuro/sicuro) se sono misti. Il settore è attivo quando almeno un suo ingresso è aperto o rileva."
+      },
+      "arm_modes": {
+        "title": "Modalità di inserimento",
+        "description": "Fuori casa inserisce sempre tutti i settori. Scegli i settori che inseriscono A casa, Notte e Vacanza; una modalità lasciata vuota non viene offerta. L'inserimento aggiunge solo settori: per passare a una modalità con meno settori, prima disinserisci.",
+        "data": {
+          "home": "A casa",
+          "night": "Notte",
+          "vacation": "Vacanza"
+        },
+        "data_description": {
+          "home": "Settori inseriti da A casa.",
+          "night": "Settori inseriti da Notte.",
+          "vacation": "Settori inseriti da Vacanza."
+        }
+      },
       "reauth_confirm": {
         "title": "Aggiorna la password",
         "description": "Il modulo ha rifiutato le credenziali salvate per l'utente {username}. Inserisci la password attuale della pagina web.",
@@ -106,6 +124,24 @@
       "sectors": {
         "title": "Nomi dei settori",
         "description": "Ogni campo riporta il numero del settore e il nome memorizzato nella centrale."
+      },
+      "sector_types": {
+        "title": "Tipi dei settori",
+        "description": "Scegli cosa mostra ogni settore. **Automatico** segue i suoi ingressi: movimento se sono tutti rilevatori di movimento, apertura se nessuno lo è, sicurezza (non sicuro/sicuro) se sono misti. Il settore è attivo quando almeno un suo ingresso è aperto o rileva."
+      },
+      "arm_modes": {
+        "title": "Modalità di inserimento",
+        "description": "Fuori casa inserisce sempre tutti i settori. Scegli i settori che inseriscono A casa, Notte e Vacanza; una modalità lasciata vuota non viene offerta. L'inserimento aggiunge solo settori: per passare a una modalità con meno settori, prima disinserisci.",
+        "data": {
+          "home": "A casa",
+          "night": "Notte",
+          "vacation": "Vacanza"
+        },
+        "data_description": {
+          "home": "Settori inseriti da A casa.",
+          "night": "Settori inseriti da Notte.",
+          "vacation": "Settori inseriti da Vacanza."
+        }
       }
     },
     "error": {
@@ -139,6 +175,25 @@
         "30": "Ultimi 30 giorni",
         "90": "Ultimi 90 giorni",
         "365": "Ultimo anno"
+      }
+    },
+    "sector_class": {
+      "options": {
+        "auto": "Automatico (dagli ingressi)",
+        "opening": "Apertura generica",
+        "door": "Porta",
+        "window": "Finestra",
+        "garage_door": "Porta del garage",
+        "motion": "Rilevatore di movimento",
+        "safety": "Sicurezza (non sicuro/sicuro)"
+      }
+    },
+    "arm_mode": {
+      "options": {
+        "away": "Fuori casa (tutti i settori)",
+        "home": "A casa",
+        "night": "Notte",
+        "vacation": "Vacanza"
       }
     }
   },
@@ -252,6 +307,60 @@
           "description": "Quanti giorni indietro."
         }
       }
+    },
+    "arm": {
+      "name": "Inserisci",
+      "description": "Inserisce settori con il codice utente. L'inserimento aggiunge solo settori: nessuno viene disinserito. Con ingressi aperti e non esclusi nei settori da inserire, la prima chiamata li elenca soltanto e la stessa chiamata entro 30 secondi inserisce; consenti gli ingressi aperti per inserire subito. Una centrale con autoinibizione esclude gli ingressi aperti; una senza può far scattare l'allarme.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Voce dell'integrazione",
+          "description": "La voce Elkron IT500WEB da usare."
+        },
+        "code": {
+          "name": "Codice utente",
+          "description": "Il codice che usi sulla tastiera. Viene inviato una volta alla centrale e mai salvato. Ogni codice accettato può aggiungere una voce \"Codice valido\" allo storico della centrale."
+        },
+        "mode": {
+          "name": "Modalità",
+          "description": "Fuori casa inserisce tutti i settori; A casa, Notte e Vacanza i settori scelti nelle opzioni. Usa questa oppure i settori."
+        },
+        "sectors": {
+          "name": "Settori",
+          "description": "Numeri dei settori da inserire, per esempio [1, 3]. Usa questi oppure la modalità."
+        },
+        "allow_open_inputs": {
+          "name": "Consenti ingressi aperti",
+          "description": "Inserisci subito anche con ingressi aperti e non esclusi."
+        }
+      }
+    },
+    "exclude_inputs": {
+      "name": "Escludi ingressi",
+      "description": "Esclude ingressi con il codice utente, anche di settori inseriti. Restano esclusi finché non vengono reinclusi, anche dopo il disinserimento.",
+      "fields": {
+        "inputs": {
+          "name": "Ingressi",
+          "description": "Sensori di ingresso di una sola voce Elkron IT500WEB."
+        },
+        "code": {
+          "name": "Codice utente",
+          "description": "Il codice che usi sulla tastiera. Viene inviato una volta alla centrale e mai salvato. Ogni codice accettato può aggiungere una voce \"Codice valido\" allo storico della centrale."
+        }
+      }
+    },
+    "include_inputs": {
+      "name": "Reincludi ingressi",
+      "description": "Reinclude ingressi esclusi con il codice utente.",
+      "fields": {
+        "inputs": {
+          "name": "Ingressi",
+          "description": "Sensori di ingresso di una sola voce Elkron IT500WEB."
+        },
+        "code": {
+          "name": "Codice utente",
+          "description": "Il codice che usi sulla tastiera. Viene inviato una volta alla centrale e mai salvato. Ogni codice accettato può aggiungere una voce \"Codice valido\" allo storico della centrale."
+        }
+      }
     }
   },
   "exceptions": {
@@ -278,6 +387,33 @@
     },
     "entry_not_loaded": {
       "message": "La voce Elkron IT500WEB non è caricata."
+    },
+    "command_refused": {
+      "message": "La centrale ha rifiutato il comando."
+    },
+    "would_disarm": {
+      "message": "L'inserimento aggiunge solo settori: prima andrebbe disinserito {sectors}. Disinserisci, poi inserisci di nuovo."
+    },
+    "no_sectors": {
+      "message": "Nessun settore valido da inserire."
+    },
+    "open_inputs": {
+      "message": "Ingressi aperti: {inputs}. Ripeti entro {seconds} secondi per inserire comunque: una centrale con autoinibizione li esclude, una senza può far scattare l'allarme."
+    },
+    "not_excludable": {
+      "message": "Questi ingressi non si possono escludere: {inputs}."
+    },
+    "mode_not_configured": {
+      "message": "La modalità {mode} non ha settori: sceglili nelle opzioni dell'integrazione."
+    },
+    "not_an_input": {
+      "message": "{entity_id} non è un ingresso di una voce Elkron IT500WEB."
+    },
+    "one_panel": {
+      "message": "Scegli ingressi di una sola voce Elkron IT500WEB."
+    },
+    "code_required": {
+      "message": "Inserisci il codice utente."
     }
   },
   "issues": {

@@ -49,6 +49,24 @@
         "title": "Namen der Bereiche",
         "description": "Jedes Feld zeigt die Nummer des Bereichs und den in der Zentrale gespeicherten Namen."
       },
+      "sector_types": {
+        "title": "Bereichstypen",
+        "description": "Wählen Sie, was jeder Bereich anzeigt. **Automatisch** richtet sich nach seinen Eingängen: Bewegung, wenn alle Bewegungsmelder sind, Öffnung, wenn keiner es ist, Sicherheit (unsicher/sicher), wenn sie gemischt sind. Der Bereich ist an, wenn mindestens einer seiner Eingänge offen ist oder auslöst."
+      },
+      "arm_modes": {
+        "title": "Scharfschaltmodi",
+        "description": "Abwesend schaltet immer alle Bereiche scharf. Wählen Sie die Bereiche, die Zuhause, Nacht und Urlaub scharf schalten; ein leer gelassener Modus wird nicht angeboten. Scharfschalten fügt nur Bereiche hinzu: Um zu einem Modus mit weniger Bereichen zu wechseln, zuerst unscharf schalten.",
+        "data": {
+          "home": "Zuhause",
+          "night": "Nacht",
+          "vacation": "Urlaub"
+        },
+        "data_description": {
+          "home": "Von Zuhause scharf geschaltete Bereiche.",
+          "night": "Von Nacht scharf geschaltete Bereiche.",
+          "vacation": "Von Urlaub scharf geschaltete Bereiche."
+        }
+      },
       "reauth_confirm": {
         "title": "Passwort aktualisieren",
         "description": "Das Modul hat die gespeicherten Zugangsdaten für den Benutzer {username} abgelehnt. Gib das aktuelle Passwort der Weboberfläche ein.",
@@ -106,6 +124,24 @@
       "sectors": {
         "title": "Namen der Bereiche",
         "description": "Jedes Feld zeigt die Nummer des Bereichs und den in der Zentrale gespeicherten Namen."
+      },
+      "sector_types": {
+        "title": "Bereichstypen",
+        "description": "Wählen Sie, was jeder Bereich anzeigt. **Automatisch** richtet sich nach seinen Eingängen: Bewegung, wenn alle Bewegungsmelder sind, Öffnung, wenn keiner es ist, Sicherheit (unsicher/sicher), wenn sie gemischt sind. Der Bereich ist an, wenn mindestens einer seiner Eingänge offen ist oder auslöst."
+      },
+      "arm_modes": {
+        "title": "Scharfschaltmodi",
+        "description": "Abwesend schaltet immer alle Bereiche scharf. Wählen Sie die Bereiche, die Zuhause, Nacht und Urlaub scharf schalten; ein leer gelassener Modus wird nicht angeboten. Scharfschalten fügt nur Bereiche hinzu: Um zu einem Modus mit weniger Bereichen zu wechseln, zuerst unscharf schalten.",
+        "data": {
+          "home": "Zuhause",
+          "night": "Nacht",
+          "vacation": "Urlaub"
+        },
+        "data_description": {
+          "home": "Von Zuhause scharf geschaltete Bereiche.",
+          "night": "Von Nacht scharf geschaltete Bereiche.",
+          "vacation": "Von Urlaub scharf geschaltete Bereiche."
+        }
       }
     },
     "error": {
@@ -139,6 +175,25 @@
         "30": "Letzte 30 Tage",
         "90": "Letzte 90 Tage",
         "365": "Letztes Jahr"
+      }
+    },
+    "sector_class": {
+      "options": {
+        "auto": "Automatisch (nach den Eingängen)",
+        "opening": "Allgemeine Öffnung",
+        "door": "Tür",
+        "window": "Fenster",
+        "garage_door": "Garagentor",
+        "motion": "Bewegungsmelder",
+        "safety": "Sicherheit (unsicher/sicher)"
+      }
+    },
+    "arm_mode": {
+      "options": {
+        "away": "Abwesend (alle Bereiche)",
+        "home": "Zuhause",
+        "night": "Nacht",
+        "vacation": "Urlaub"
       }
     }
   },
@@ -252,6 +307,60 @@
           "description": "Wie viele Tage zurück."
         }
       }
+    },
+    "arm": {
+      "name": "Scharf schalten",
+      "description": "Schaltet Bereiche mit dem Benutzercode scharf. Scharfschalten fügt nur Bereiche hinzu: Keiner wird unscharf geschaltet. Sind in den scharf zu schaltenden Bereichen Eingänge offen und nicht gesperrt, listet der erste Aufruf sie nur auf, und derselbe Aufruf innerhalb von 30 Sekunden schaltet scharf; offene Eingänge erlauben, um sofort scharf zu schalten. Eine Zentrale mit Autosperre sperrt die offenen Eingänge; eine ohne kann einen Alarm auslösen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Code, den Sie am Bedienteil eingeben. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
+        },
+        "mode": {
+          "name": "Modus",
+          "description": "Abwesend schaltet alle Bereiche scharf; Zuhause, Nacht und Urlaub die in den Optionen gewählten Bereiche. Entweder dies oder die Bereiche verwenden."
+        },
+        "sectors": {
+          "name": "Bereiche",
+          "description": "Nummern der scharf zu schaltenden Bereiche, zum Beispiel [1, 3]. Entweder diese oder den Modus verwenden."
+        },
+        "allow_open_inputs": {
+          "name": "Offene Eingänge erlauben",
+          "description": "Sofort scharf schalten, auch mit offenen, nicht gesperrten Eingängen."
+        }
+      }
+    },
+    "exclude_inputs": {
+      "name": "Eingänge sperren",
+      "description": "Sperrt Eingänge mit dem Benutzercode, auch in scharf geschalteten Bereichen. Sie bleiben gesperrt, bis sie wieder freigegeben werden, auch nach dem Unscharfschalten.",
+      "fields": {
+        "inputs": {
+          "name": "Eingänge",
+          "description": "Eingangssensoren eines einzigen Elkron-IT500WEB-Eintrags."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Code, den Sie am Bedienteil eingeben. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
+        }
+      }
+    },
+    "include_inputs": {
+      "name": "Eingänge freigeben",
+      "description": "Gibt gesperrte Eingänge mit dem Benutzercode wieder frei.",
+      "fields": {
+        "inputs": {
+          "name": "Eingänge",
+          "description": "Eingangssensoren eines einzigen Elkron-IT500WEB-Eintrags."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Code, den Sie am Bedienteil eingeben. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
+        }
+      }
     }
   },
   "exceptions": {
@@ -278,6 +387,33 @@
     },
     "entry_not_loaded": {
       "message": "Der Elkron-IT500WEB-Eintrag ist nicht geladen."
+    },
+    "command_refused": {
+      "message": "Die Zentrale hat den Befehl abgelehnt."
+    },
+    "would_disarm": {
+      "message": "Scharfschalten fügt nur Bereiche hinzu: {sectors} müsste zuerst unscharf geschaltet werden. Unscharf schalten, dann erneut scharf schalten."
+    },
+    "no_sectors": {
+      "message": "Keine gültigen Bereiche zum Scharfschalten."
+    },
+    "open_inputs": {
+      "message": "Offene Eingänge: {inputs}. Innerhalb von {seconds} Sekunden wiederholen, um trotzdem scharf zu schalten: Eine Zentrale mit Autosperre sperrt sie, eine ohne kann einen Alarm auslösen."
+    },
+    "not_excludable": {
+      "message": "Diese Eingänge können nicht gesperrt werden: {inputs}."
+    },
+    "mode_not_configured": {
+      "message": "Der Modus {mode} hat keine Bereiche: Wählen Sie sie in den Optionen der Integration."
+    },
+    "not_an_input": {
+      "message": "{entity_id} ist kein Eingang eines Elkron-IT500WEB-Eintrags."
+    },
+    "one_panel": {
+      "message": "Wählen Sie Eingänge eines einzigen Elkron-IT500WEB-Eintrags."
+    },
+    "code_required": {
+      "message": "Geben Sie den Benutzercode ein."
     }
   },
   "issues": {

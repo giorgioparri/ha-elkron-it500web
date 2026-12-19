@@ -13,7 +13,11 @@ CONF_FIRMWARE = "firmware"  # cver from /sys/info.cgi
 
 # Config entry options.
 CONF_INPUTS = "inputs"  # {"<number>": {"name": str, "type": str}}
-CONF_SECTORS = "sectors"  # {"<number>": {"name": str}}
+CONF_SECTORS = "sectors"  # {"<number>": {"name": str, "class": str}}
+# Sectors armed by each partial mode of the alarm panel entity; a mode with no
+# sectors is not offered. Away always arms every sector.
+CONF_ARM_MODES = "arm_modes"  # {"home": [numbers], "night": [...], "vacation": [...]}
+ARM_MODES = ["home", "night", "vacation"]
 CONF_REREAD = "reread_structure"
 
 # How Home Assistant reads the module.
@@ -61,6 +65,10 @@ STALE_AFTER = timedelta(minutes=5)
 # Input types = binary sensor device classes. No default guessed from names.
 INPUT_TYPES = ["opening", "door", "window", "garage_door", "motion"]
 DEFAULT_INPUT_TYPE = "opening"
+# Sector device classes: the input types, plus safety ("unsafe"/"safe") for a
+# sector that mixes contacts and motion detectors. When none is chosen, the
+# sector's inputs decide (model.default_sector_class).
+SECTOR_CLASSES = [*INPUT_TYPES, "safety"]
 
 # Fixed, language-independent object ids.
 ENTITY_PREFIX = "elkron"
@@ -73,10 +81,29 @@ CODE_PATTERN = r"^[0-9]{4,8}$"
 SERVICE_READ_CLOCK = "read_panel_clock"
 SERVICE_SYNC_CLOCK = "sync_panel_clock"
 SERVICE_GET_HISTORY = "get_history"
+SERVICE_ARM = "arm"
+SERVICE_EXCLUDE = "exclude_inputs"
+SERVICE_INCLUDE = "include_inputs"
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_CODE = "code"
 ATTR_PERIOD = "period"
 DEFAULT_HISTORY_PERIOD = 7
+ATTR_MODE = "mode"
+ATTR_SECTORS = "sectors"
+ATTR_INPUTS = "inputs"
+ATTR_ALLOW_OPEN = "allow_open_inputs"
+ARM_SERVICE_MODES = ["away", *ARM_MODES]
+
+# Arming with inputs open (and not isolated) in the sectors to arm needs the
+# same request again within this time: the first one only lists them. A panel
+# with auto-inhibition then isolates them; one without it may raise an alarm.
+CONFIRM_OPEN_WITHIN = timedelta(seconds=30)
+# Right after an input is isolated the module reports it open and in alarm for
+# up to about 1.5 s: input readings are held this long after every command.
+HOLD_INPUTS_AFTER_COMMAND = timedelta(seconds=3)
+# The armed sectors show up 0.3-4 s after the panel accepted the command; the
+# entity reports arming/disarming meanwhile, for at most this long.
+TRANSITION_TIMEOUT = timedelta(seconds=15)
 
 # A panel clock further than this from Home Assistant's raises a repair issue.
 # It loses the time when both mains and battery are disconnected.

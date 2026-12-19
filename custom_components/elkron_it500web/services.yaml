@@ -47,3 +47,63 @@ get_history:
             - "30"
             - "90"
             - "365"
+
+arm:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+    mode:
+      selector:
+        select:
+          translation_key: arm_mode
+          options:
+            - away
+            - home
+            - night
+            - vacation
+    sectors:
+      example: "[1, 3]"
+      selector:
+        object:
+    allow_open_inputs:
+      default: false
+      selector:
+        boolean:
+
+exclude_inputs:
+  fields:
+    inputs:
+      required: true
+      selector:
+        entity:
+          integration: elkron_it500web
+          domain: binary_sensor
+          multiple: true
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+
+include_inputs:
+  fields:
+    inputs:
+      required: true
+      selector:
+        entity:
+          integration: elkron_it500web
+          domain: binary_sensor
+          multiple: true
+    code:
+      required: true
+      selector:
+        text:
+          type: password

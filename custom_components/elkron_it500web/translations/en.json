@@ -49,6 +49,24 @@
         "title": "Sector names",
         "description": "Each field is labelled with the sector number and the name stored in the panel."
       },
+      "sector_types": {
+        "title": "Sector types",
+        "description": "Choose what each sector shows. **Automatic** follows its inputs: motion when they are all motion detectors, opening when none is, safety (unsafe/safe) when they are mixed. The sector is on when any of its inputs is open or detecting."
+      },
+      "arm_modes": {
+        "title": "Arming modes",
+        "description": "Away always arms every sector. Choose the sectors that Home, Night and Vacation arm; a mode left empty is not offered. Arming only adds sectors: to go to a mode with fewer sectors, disarm first.",
+        "data": {
+          "home": "Home",
+          "night": "Night",
+          "vacation": "Vacation"
+        },
+        "data_description": {
+          "home": "Sectors armed by Home.",
+          "night": "Sectors armed by Night.",
+          "vacation": "Sectors armed by Vacation."
+        }
+      },
       "reauth_confirm": {
         "title": "Update the password",
         "description": "The module refused the stored credentials for user {username}. Enter the current web page password.",
@@ -106,6 +124,24 @@
       "sectors": {
         "title": "Sector names",
         "description": "Each field is labelled with the sector number and the name stored in the panel."
+      },
+      "sector_types": {
+        "title": "Sector types",
+        "description": "Choose what each sector shows. **Automatic** follows its inputs: motion when they are all motion detectors, opening when none is, safety (unsafe/safe) when they are mixed. The sector is on when any of its inputs is open or detecting."
+      },
+      "arm_modes": {
+        "title": "Arming modes",
+        "description": "Away always arms every sector. Choose the sectors that Home, Night and Vacation arm; a mode left empty is not offered. Arming only adds sectors: to go to a mode with fewer sectors, disarm first.",
+        "data": {
+          "home": "Home",
+          "night": "Night",
+          "vacation": "Vacation"
+        },
+        "data_description": {
+          "home": "Sectors armed by Home.",
+          "night": "Sectors armed by Night.",
+          "vacation": "Sectors armed by Vacation."
+        }
       }
     },
     "error": {
@@ -139,6 +175,25 @@
         "30": "Last 30 days",
         "90": "Last 90 days",
         "365": "Last year"
+      }
+    },
+    "sector_class": {
+      "options": {
+        "auto": "Automatic (from the inputs)",
+        "opening": "Generic opening",
+        "door": "Door",
+        "window": "Window",
+        "garage_door": "Garage door",
+        "motion": "Motion detector",
+        "safety": "Safety (unsafe/safe)"
+      }
+    },
+    "arm_mode": {
+      "options": {
+        "away": "Away (all sectors)",
+        "home": "Home",
+        "night": "Night",
+        "vacation": "Vacation"
       }
     }
   },
@@ -252,6 +307,60 @@
           "description": "How many days back."
         }
       }
+    },
+    "arm": {
+      "name": "Arm",
+      "description": "Arms sectors with the user code. Arming only adds sectors: none is disarmed. With inputs open and not isolated in the sectors to arm, the first call only lists them and the same call within 30 seconds arms; allow open inputs to arm at once. A panel with auto-inhibition isolates the open inputs; one without it may raise an alarm.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The code you type on the keypad. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Away arms every sector; Home, Night and Vacation the sectors chosen in the options. Use either this or the sectors."
+        },
+        "sectors": {
+          "name": "Sectors",
+          "description": "Sector numbers to arm, for example [1, 3]. Use either these or the mode."
+        },
+        "allow_open_inputs": {
+          "name": "Allow open inputs",
+          "description": "Arm at once even with inputs open and not isolated."
+        }
+      }
+    },
+    "exclude_inputs": {
+      "name": "Isolate inputs",
+      "description": "Isolates inputs with the user code, armed sectors included. They stay isolated until brought back, also after disarming.",
+      "fields": {
+        "inputs": {
+          "name": "Inputs",
+          "description": "Input sensors of one Elkron IT500WEB entry."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The code you type on the keypad. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        }
+      }
+    },
+    "include_inputs": {
+      "name": "Bring inputs back",
+      "description": "Brings isolated inputs back with the user code.",
+      "fields": {
+        "inputs": {
+          "name": "Inputs",
+          "description": "Input sensors of one Elkron IT500WEB entry."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The code you type on the keypad. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        }
+      }
     }
   },
   "exceptions": {
@@ -278,6 +387,33 @@
     },
     "entry_not_loaded": {
       "message": "The Elkron IT500WEB entry is not loaded."
+    },
+    "command_refused": {
+      "message": "The panel refused the command."
+    },
+    "would_disarm": {
+      "message": "Arming only adds sectors: {sectors} would have to be disarmed first. Disarm, then arm again."
+    },
+    "no_sectors": {
+      "message": "No valid sectors to arm."
+    },
+    "open_inputs": {
+      "message": "Open inputs: {inputs}. Repeat within {seconds} seconds to arm anyway: a panel with auto-inhibition isolates them, one without it may raise an alarm."
+    },
+    "not_excludable": {
+      "message": "These inputs cannot be isolated: {inputs}."
+    },
+    "mode_not_configured": {
+      "message": "The mode {mode} has no sectors: choose them in the integration options."
+    },
+    "not_an_input": {
+      "message": "{entity_id} is not an input of an Elkron IT500WEB entry."
+    },
+    "one_panel": {
+      "message": "Choose inputs of a single Elkron IT500WEB entry."
+    },
+    "code_required": {
+      "message": "Enter the user code."
     }
   },
   "issues": {

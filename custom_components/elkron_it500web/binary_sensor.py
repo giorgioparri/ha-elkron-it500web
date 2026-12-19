@@ -1,5 +1,9 @@
 """Binary sensors: one per input, one per sector, plus panel diagnostics.
 
+A sector is on when any of its inputs is; its device class is the one chosen
+in the options or, when none is, follows its inputs: motion when they are all
+motion detectors, opening when none is, safety when they are mixed.
+
 Alarm memory and tamper come from getbreakings.cgi (categories 2 and 1): the
 A flag of globalstates.cgi is set by both and cannot tell them apart. Fault
 is the F flag, with the descriptions of getfailures.cgi as attributes.
@@ -23,7 +27,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import CONF_INPUTS, CONF_SECTORS, DEFAULT_INPUT_TYPE
 from .coordinator import ElkronConfigEntry, ElkronCoordinator
 from .entity import ElkronEntity
-from .model import PanelEvent, sector_state
+from .model import PanelEvent, default_sector_class, sector_state
 
 
 async def async_setup_entry(
@@ -40,8 +44,17 @@ async def async_setup_entry(
         ElkronInputSensor(coordinator, number, inputs.get(str(number), {}))
         for number in sorted(structure.inputs)
     ]
+    input_types = {
+        number: inputs.get(str(number), {}).get("type", DEFAULT_INPUT_TYPE)
+        for number in structure.inputs
+    }
     entities += [
-        ElkronSectorSensor(coordinator, number, sectors.get(str(number), {}))
+        ElkronSectorSensor(
+            coordinator,
+            number,
+            sectors.get(str(number), {}),
+            default_sector_class(structure, number, input_types),
+        )
         for number in sorted(structure.sectors)
     ]
     entities += [
@@ -84,11 +97,12 @@ class ElkronInputSensor(ElkronEntity, BinarySensorEntity):
 class ElkronSectorSensor(ElkronEntity, BinarySensorEntity):
     """A sector: on when any of its inputs is open; computed from the inputs."""
 
-    _attr_device_class = BinarySensorDeviceClass.OPENING
-
-    def __init__(self, coordinator: ElkronCoordinator, number: int, options: dict) -> None:
+    def __init__(
+        self, coordinator: ElkronCoordinator, number: int, options: dict, default_class: str
+    ) -> None:
         super().__init__(coordinator, BINARY_SENSOR_DOMAIN, f"sector_{number}")
         self._number = number
+        self._attr_device_class = BinarySensorDeviceClass(options.get("class") or default_class)
         panel_name = coordinator.structure.sectors[number].name
         self._attr_name = options.get("name") or panel_name
         self._panel_name = panel_name

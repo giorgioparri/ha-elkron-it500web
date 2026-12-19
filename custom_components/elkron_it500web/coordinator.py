@@ -6,22 +6,33 @@ the app or the web page can log in.
 Polling: one short session per update, held for the session duration; the
 module is free in between. The interval is at least three times the duration.
 
-Operations with the user code (clock, history) run through the client's
-with_code(), which leaves the session afterwards: in persistent mode the next
-update reopens it at the base level.
+Operations with the user code (clock, history, arming, isolation) run
+through the client's with_code(), which leaves the session afterwards: in
+persistent mode the next update reopens it at the base level.
+
+After a command the coordinator holds the input readings for a few seconds
+(the module reports freshly isolated inputs as open and in alarm for a
+moment) and reports arming or disarming until the armed sectors show the
+change. Arming with open inputs needs the same request twice: the first one
+only lists them.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -29,6 +40,7 @@ from homeassistant.util import dt as dt_util
 from .api import (
     AccessDenied,
     CannotConnect,
+    CommandRefused,
     InvalidAuth,
     InvalidCode,
     It500WebClient,
@@ -37,14 +49,20 @@ from .api import (
     SessionLost,
 )
 from .const import (
+    ARM_MODES,
     CLOCK_ISSUE,
     CLOCK_TOLERANCE,
+    CONF_ARM_MODES,
+    CONF_INPUTS,
     CONF_MODE,
+    CONF_SECTORS,
     CONF_SESSION_DURATION,
+    CONFIRM_OPEN_WITHIN,
     DEFAULT_MODE,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SESSION_DURATION,
     DOMAIN,
+    HOLD_INPUTS_AFTER_COMMAND,
     KEEP_ALIVE_EVERY,
     MAX_SCAN_INTERVAL,
     MAX_SESSION_DURATION,
@@ -54,9 +72,20 @@ from .const import (
     RECONNECT_EVERY,
     RELEASE_FOR,
     STALE_AFTER,
+    TRANSITION_TIMEOUT,
     min_scan_interval,
 )
-from .model import EmptyStatesError, HistoryEntry, PanelState, PlantStructure
+from .model import (
+    EmptyStatesError,
+    HistoryEntry,
+    PanelState,
+    PlantStructure,
+    WouldDisarmError,
+    armed_sectors_of,
+    not_excludable,
+    open_inputs,
+    sectors_to_arm,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -105,6 +134,13 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
         self.panel_clock: datetime | None = None
         self.clock_offset: int | None = None
         self.clock_read_at: datetime | None = None
+        # After a command: input readings held until then (see the module docstring).
+        self._hold_inputs_until: datetime | None = None
+        # "arming" or "disarming" these sectors, until they show or the timeout.
+        self._transition: tuple[str, frozenset[int], datetime] | None = None
+        # Sectors of an arming refused for open inputs, and until when the same
+        # request counts as the confirmation.
+        self._confirm: tuple[frozenset[int], datetime] | None = None
 
     @property
     def released(self) -> bool:
@@ -162,7 +198,41 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
             raise UpdateFailed(str(err)) from err
         self.busy = False
         self._last_read = dt_util.utcnow()
+        return self._after_command(state)
+
+    def _after_command(self, state: PanelState) -> PanelState:
+        """Hold the input readings right after a command; end a finished transition."""
+        now = dt_util.utcnow()
+        if self._hold_inputs_until is not None and now < self._hold_inputs_until:
+            if self.data is not None:
+                # Keep what was read before, but take the isolation flags: they are right.
+                state = replace(
+                    state,
+                    inputs={
+                        number: replace(self.data.inputs.get(number, new), excluded=new.excluded)
+                        for number, new in state.inputs.items()
+                    },
+                )
+        else:
+            self._hold_inputs_until = None
+        if self._transition is not None:
+            kind, sectors, _until = self._transition
+            armed = state.armed_sectors
+            if (kind == "arming" and sectors <= armed) or (
+                kind == "disarming" and not sectors & armed
+            ):
+                self._transition = None
         return state
+
+    @property
+    def transition(self) -> str | None:
+        """Arming or disarming, while the panel has not shown the command yet."""
+        if self._transition is None:
+            return None
+        if dt_util.utcnow() >= self._transition[2]:
+            self._transition = None
+            return None
+        return self._transition[0]
 
     async def _read_persistent(self) -> PanelState | None:
         """States from the open session; None while waiting to reconnect."""
@@ -208,6 +278,10 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="cannot_connect"
             ) from err
+        except CommandRefused as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_refused"
+            ) from err
         except It500WebError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -219,6 +293,150 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
                 # with_code() left the open session: reopen it at the base level now.
                 self._next_connect = None
                 await self.async_request_refresh()
+
+    def arm_modes(self) -> dict[str, frozenset[int]]:
+        """The partial modes with sectors chosen in the options, unknown sectors dropped."""
+        assert self.structure is not None
+        chosen = self.config_entry.options.get(CONF_ARM_MODES, {})
+        known = set(self.structure.sectors)
+        modes = {
+            mode: frozenset(int(n) for n in chosen.get(mode, [])) & known for mode in ARM_MODES
+        }
+        return {mode: numbers for mode, numbers in modes.items() if numbers}
+
+    def input_name(self, number: int) -> str:
+        """The name chosen in the options, or the panel's."""
+        assert self.structure is not None
+        chosen = self.config_entry.options.get(CONF_INPUTS, {}).get(str(number), {}).get("name")
+        item = self.structure.inputs.get(number)
+        return chosen or (item.name if item else str(number))
+
+    def sector_name(self, number: int) -> str:
+        assert self.structure is not None
+        chosen = self.config_entry.options.get(CONF_SECTORS, {}).get(str(number), {}).get("name")
+        item = self.structure.sectors.get(number)
+        return chosen or (item.name if item else str(number))
+
+    async def _send(
+        self,
+        command: Callable[[], Awaitable[None]],
+        transition: str | None = None,
+        sectors: frozenset[int] = frozenset(),
+    ) -> None:
+        """Send a command with the code; hold the inputs and follow the transition."""
+
+        async def operation() -> None:
+            await command()
+            now = dt_util.utcnow()
+            self._hold_inputs_until = now + HOLD_INPUTS_AFTER_COMMAND
+            if transition is not None:
+                self._transition = (transition, sectors, now + TRANSITION_TIMEOUT)
+
+        await self._with_code(operation)
+        self.async_update_listeners()
+
+    def _expected(self) -> PanelState:
+        """The last states, with the armed sectors a pending command will lead to.
+
+        Decisions right after a command (arm again, disarm, isolate) must not use
+        the armed sectors read before the panel showed it.
+        """
+        assert self.data is not None
+        transition = self.transition
+        if transition is None or self._transition is None:
+            return self.data
+        sectors = self._transition[1]
+        armed = self.data.armed_sectors
+        armed = armed | sectors if transition == "arming" else armed - sectors
+        return replace(self.data, armed_sectors=frozenset(armed))
+
+    def _confirmed(self, sectors: frozenset[int]) -> bool:
+        """True for the second identical request within the confirmation time."""
+        now = dt_util.utcnow()
+        if self._confirm is not None and self._confirm[0] == sectors and now < self._confirm[1]:
+            self._confirm = None
+            return True
+        self._confirm = (sectors, now + CONFIRM_OPEN_WITHIN)
+        return False
+
+    async def async_arm(
+        self, code: str, sectors: Iterable[int], *, allow_open: bool = False
+    ) -> list[int]:
+        """Arm the sectors not yet armed; returns them. Never disarms a sector."""
+        assert self.structure is not None and self.data is not None
+        try:
+            to_arm = sectors_to_arm(self._expected(), self.structure, sectors)
+        except WouldDisarmError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="would_disarm",
+                translation_placeholders={
+                    "sectors": ", ".join(self.sector_name(n) for n in err.sectors)
+                },
+            ) from err
+        except ValueError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_sectors"
+            ) from err
+        if not to_arm:
+            return []
+        open_now = open_inputs(self.data, self.structure, to_arm)
+        if open_now and not allow_open and not self._confirmed(to_arm):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="open_inputs",
+                translation_placeholders={
+                    "inputs": ", ".join(self.input_name(n) for n in open_now),
+                    "seconds": str(int(CONFIRM_OPEN_WITHIN.total_seconds())),
+                },
+            )
+        await self._send(lambda: self.client.arm(code, to_arm), "arming", to_arm)
+        return sorted(to_arm)
+
+    async def async_disarm(self, code: str) -> list[int]:
+        """Disarm every armed sector; returns them."""
+        assert self.structure is not None and self.data is not None
+        armed = frozenset(self._expected().armed_sectors & set(self.structure.sectors))
+        if not armed:
+            return []
+        await self._send(lambda: self.client.disarm(code, armed), "disarming", armed)
+        return sorted(armed)
+
+    async def async_exclude(self, code: str, inputs: Iterable[int]) -> dict[str, Any]:
+        """Isolate inputs, armed sectors included, as the panel allows."""
+        assert self.structure is not None and self.data is not None
+        numbers = sorted(set(inputs))
+        refused = not_excludable(self.structure, numbers)
+        if refused or not numbers:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="not_excludable",
+                translation_placeholders={"inputs": ", ".join(self.input_name(n) for n in refused)},
+            )
+        touched = armed_sectors_of(self._expected(), self.structure, numbers)
+        if touched:
+            _LOGGER.warning(
+                "Isolating inputs %s that belong to armed sectors %s", numbers, list(touched)
+            )
+        await self._send(lambda: self.client.exclude(code, numbers))
+        return {"inputs": numbers, "armed_sectors": list(touched)}
+
+    async def async_include(self, code: str, inputs: Iterable[int]) -> dict[str, Any]:
+        """Bring isolated inputs back."""
+        assert self.structure is not None and self.data is not None
+        numbers = sorted(set(inputs))
+        unknown = [n for n in numbers if n not in self.structure.inputs]
+        if unknown or not numbers:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="not_excludable",
+                translation_placeholders={"inputs": ", ".join(str(n) for n in unknown)},
+            )
+        await self._send(lambda: self.client.include(code, numbers))
+        return {
+            "inputs": numbers,
+            "armed_sectors": list(armed_sectors_of(self._expected(), self.structure, numbers)),
+        }
 
     def clock_info(self) -> dict[str, Any]:
         """The clock fields of a service response."""
