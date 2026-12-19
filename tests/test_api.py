@@ -23,7 +23,9 @@ The fake panel reproduces what the captures and the DS9 tests showed:
 - arming a sector with auto-inhibition isolates its open inputs, and
   disarming it brings them back; an input isolated by hand stays isolated;
 - right after an input is isolated, one or two detailedstates answers show it
-  open and in alarm.
+  open and in alarm;
+- for about a second after a command, a session opened right after it gets
+  NAK from detailedstates even though its first read answered.
 """
 
 import asyncio
@@ -144,6 +146,7 @@ class FakePanel:
         self.glitch_reads = 0  # detailedstates answers left showing the glitch
         self.glitch_inputs = set()
         self.commands = []  # (path, body) of every command received
+        self.nak_reads = 0  # detailedstates answers NAK this many times, session fresh
 
     def expire(self):
         if (
@@ -365,6 +368,9 @@ class FakePanel:
             self.empty_detailed -= 1
             return web.json_response({"data": None, "result": "ACK", "title": "x"})
         if not self.fresh():
+            return nak("/spweco/detailedstates.cgi")
+        if self.nak_reads:
+            self.nak_reads -= 1
             return nak("/spweco/detailedstates.cgi")
         if self.glitch_reads:
             self.glitch_reads -= 1
@@ -1060,6 +1066,45 @@ def test_command_leaves_the_open_session():
 
     run(panel, body)
     assert panel.armed == {4}
+
+
+def test_open_session_rides_out_a_short_nak():
+    # After a command the module answers NAK for about a second: the read
+    # retries within the same update instead of failing.
+    panel = FakePanel()
+    structure = model.parse_structure(STRUCTURE)
+    api.RETRY_EVERY = 0.05
+
+    async def body(client):
+        await client.open_session()
+        panel.nak_reads = 3
+        state = await client.read_open_states(structure)
+        await client.close_session()
+        return state
+
+    state = run(panel, body)
+    assert state.inputs[24].open
+    assert panel.nak_reads == 0
+
+
+def test_open_session_nak_that_lasts_is_not_ready():
+    panel = FakePanel()
+    structure = model.parse_structure(STRUCTURE)
+    api.RETRY_EVERY = 0.05
+
+    async def body(client):
+        await client.open_session()
+        panel.nak_reads = 1000
+        try:
+            await client.read_open_states(structure)
+        except api.NotReady:
+            assert client.connected  # the caller decides whether to drop the session
+            await client.close_session()
+            return
+        raise AssertionError("expected NotReady")
+
+    run(panel, body, ready_timeout=0.3)
+    assert panel.session is None
 
 
 def main():

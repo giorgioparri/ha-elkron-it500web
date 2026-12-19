@@ -23,6 +23,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Sector sensors are no longer always shown as openings: a sector of motion detectors now reads Detected/Clear. Open the options to choose another type.
 - The Panel state shows the matching mode (Home, Night, Vacation, Custom) and Arming/Disarming while a command is on its way, instead of only disarmed, partly armed and fully armed.
 
+### Fixed
+
+- Entities no longer turn unavailable for a second or two after each command, history reading or clock action: the module answers "not ready" briefly then, and the integration now waits for it.
+- When the module stops answering or keeps answering "not ready", the last states are kept for up to 30 seconds while a new session is opened, instead of every entity turning unavailable at once.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
