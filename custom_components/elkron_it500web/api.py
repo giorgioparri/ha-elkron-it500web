@@ -350,8 +350,20 @@ class It500WebClient:
         return parse_states(global_data, detailed, structure, breakings or [], failures or [])
 
     async def _read_open(self, structure: PlantStructure) -> PanelState:
-        """Read from a session that is already fresh."""
-        return await self._read_states(structure, await self._get_data(DETAILED))
+        """Read from a session that is already fresh.
+
+        Right after a command the module answers NAK for about a second even
+        in a fresh session: retried for up to READY_TIMEOUT, then NotReady.
+        """
+        loop = asyncio.get_running_loop()
+        give_up = loop.time() + self._ready_timeout
+        while True:
+            payload = await self._request("GET", DETAILED)
+            if payload.get("result") == "ACK":
+                return await self._read_states(structure, payload.get("data"))
+            if loop.time() >= give_up:
+                raise NotReady(f"{DETAILED}: {payload.get('result')} for {self._ready_timeout} s")
+            await asyncio.sleep(RETRY_EVERY)
 
     async def read_states(self, structure: PlantStructure) -> PanelState:
         """One short session: login, wait for fresh states, read, logout."""
