@@ -62,6 +62,11 @@ RELEASE_FOR = timedelta(minutes=5)  # "Release the module" switch
 # A panel kept busy by the web page or the app longer than this makes the
 # entities unavailable instead of showing old states as current.
 STALE_AFTER = timedelta(minutes=5)
+# A module that answers NAK for longer than the client waits, or does not answer
+# at all: the last states are kept this long while a new session is opened,
+# then the entities become unavailable. Shorter than STALE_AFTER: a module that
+# does not answer is not one that someone else is using.
+STALE_AFTER_ERROR = timedelta(seconds=30)
 
 # Input types = binary sensor device classes. No default guessed from names.
 INPUT_TYPES = ["opening", "door", "window", "garage_door", "motion"]

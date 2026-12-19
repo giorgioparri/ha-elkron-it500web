@@ -45,6 +45,7 @@ from .api import (
     InvalidCode,
     It500WebClient,
     It500WebError,
+    NotReady,
     PanelBusy,
     SessionLost,
 )
@@ -72,6 +73,7 @@ from .const import (
     RECONNECT_EVERY,
     RELEASE_FOR,
     STALE_AFTER,
+    STALE_AFTER_ERROR,
     TRANSITION_TIMEOUT,
     min_scan_interval,
 )
@@ -192,6 +194,15 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
             _LOGGER.debug("Session lost: %s", err)
             self._next_connect = None
             return self._last_states(f"Session lost: {err}", err)
+        except (NotReady, CannotConnect) as err:
+            # Seen for about a second after each command, and while the module
+            # restarts: keep the last states briefly and start a new session.
+            _LOGGER.debug("Module not answering: %s", err)
+            if self.persistent and self.client.connected:
+                # Reconnect at once; a failed reconnection waits RECONNECT_EVERY.
+                await self.client.close_session()
+                self._next_connect = None
+            return self._last_states(f"Module not answering: {err}", err, STALE_AFTER_ERROR)
         except InvalidAuth as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except (It500WebError, EmptyStatesError) as err:
@@ -523,12 +534,14 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
             },
         )
 
-    def _last_states(self, reason: str, err: Exception | None = None) -> PanelState:
+    def _last_states(
+        self, reason: str, err: Exception | None = None, max_age: timedelta = STALE_AFTER
+    ) -> PanelState:
         """The last states while they are recent, then admit they are unknown."""
         if (
             self.data is None
             or self._last_read is None
-            or dt_util.utcnow() - self._last_read > STALE_AFTER
+            or dt_util.utcnow() - self._last_read > max_age
         ):
             raise UpdateFailed(reason) from err
         return self.data
