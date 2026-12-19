@@ -17,7 +17,13 @@ The fake panel reproduces what the captures and the DS9 tests showed:
   authlevel 1 to 4 until logout; a wrong code answers NAK with INHIBIT;
 - getctime/setctime/gethistory answer 404 below that level, with the session
   still valid: /user/info.cgi tells the two apart;
-- gethistory is slow; the web page refreshes the session while it waits.
+- gethistory is slow; the web page refreshes the session while it waits;
+- activate/deactivate (sectors) and exclude/include (inputs) need authlevel 2
+  and answer ACK after about 1.5 s; the panel answers NAK when it refuses;
+- arming a sector with auto-inhibition isolates its open inputs, and
+  disarming it brings them back; an input isolated by hand stays isolated;
+- right after an input is isolated, one or two detailedstates answers show it
+  open and in alarm.
 """
 
 import asyncio
@@ -128,6 +134,16 @@ class FakePanel:
         # automatic daylight saving does when a write crosses a change of season.
         self.season_shifts = []
         self.content_types = {}  # path -> Content-Type of the last POST
+        # Arming and isolation.
+        self.armed = set()
+        self.excluded_by_hand = set()
+        self.excluded_auto = set()
+        self.auto_inhibit = {3}  # sectors programmed with auto-inhibition
+        self.command_delay = 0.0  # the real module takes about 1.5 s
+        self.refuse_commands = False  # answer NAK, as a panel refusing the command
+        self.glitch_reads = 0  # detailedstates answers left showing the glitch
+        self.glitch_inputs = set()
+        self.commands = []  # (path, body) of every command received
 
     def expire(self):
         if (
@@ -196,6 +212,75 @@ class FakePanel:
         self.history_body = json.loads(await request.text())
         await asyncio.sleep(self.history_delay)
         return ack("/spweco/gethistory.cgi", HISTORY)
+
+    def apply(self):
+        """Rewrite the states after a command, keeping the open and alarm flags."""
+        excluded = self.excluded_by_hand | self.excluded_auto
+        flags = {int(item["ID"]): dict(item) for item in self.detailed_data.get("sensorstate", [])}
+        for number in excluded | set(flags):
+            item = flags.setdefault(number, {"A": 0, "ID": number, "O": 0, "X": 0})
+            item["X"] = int(number in excluded)
+        self.detailed_data = dict(
+            self.detailed_data,
+            activezone=sorted(self.armed),
+            sensorstate=[flags[n] for n in sorted(flags)],
+        )
+        self.global_data = dict(
+            self.global_data,
+            I=0 if not self.armed else 2 if self.armed >= {3, 4} else 1,
+            X=int(bool(excluded)),
+        )
+
+    def open_inputs(self):
+        return {
+            int(item["ID"]) for item in self.detailed_data.get("sensorstate", []) if item.get("O")
+        }
+
+    def sector_inputs(self, sectors):
+        return {int(item["NID"]) for item in STRUCTURE["cfgsensor"] if set(item["PID"]) & sectors}
+
+    async def command(self, request, path, key):
+        self.calls.append(path)
+        self.content_types[path] = request.headers.get("Content-Type")
+        self.leveled(request, 2)
+        body = json.loads(await request.text())
+        self.commands.append((path, body))
+        await asyncio.sleep(self.command_delay)
+        if self.refuse_commands:
+            return nak(f"/spweco/{path}.cgi")
+        numbers = set(body[key])
+        if path == "activate":
+            self.armed |= numbers
+            auto = numbers & self.auto_inhibit
+            isolated = self.sector_inputs(auto) & self.open_inputs() - self.excluded_by_hand
+            self.excluded_auto |= isolated
+        elif path == "deactivate":
+            self.armed -= numbers
+            self.excluded_auto -= self.sector_inputs(numbers)
+            isolated = set()
+        elif path == "exclude":
+            isolated = numbers - self.excluded_by_hand - self.excluded_auto
+            self.excluded_by_hand |= numbers
+        else:
+            self.excluded_by_hand -= numbers
+            self.excluded_auto -= numbers
+            isolated = set()
+        if isolated:
+            self.glitch_reads, self.glitch_inputs = 2, isolated
+        self.apply()
+        return ack(f"/spweco/{path}.cgi")
+
+    async def activate(self, request):
+        return await self.command(request, "activate", "zone")
+
+    async def deactivate(self, request):
+        return await self.command(request, "deactivate", "zone")
+
+    async def exclude(self, request):
+        return await self.command(request, "exclude", "sensor")
+
+    async def include(self, request):
+        return await self.command(request, "include", "sensor")
 
     async def info(self, request):
         self.calls.append("info")
@@ -281,6 +366,14 @@ class FakePanel:
             return web.json_response({"data": None, "result": "ACK", "title": "x"})
         if not self.fresh():
             return nak("/spweco/detailedstates.cgi")
+        if self.glitch_reads:
+            self.glitch_reads -= 1
+            flags = {int(item["ID"]): dict(item) for item in self.detailed_data["sensorstate"]}
+            for number in self.glitch_inputs:
+                flags.setdefault(number, {"A": 0, "ID": number, "O": 0, "X": 1})
+                flags[number].update(A=1, O=1)
+            glitch = dict(self.detailed_data, sensorstate=[flags[n] for n in sorted(flags)])
+            return ack("/spweco/detailedstates.cgi", glitch)
         return ack("/spweco/detailedstates.cgi", self.detailed_data)
 
     async def breakings(self, request):
@@ -312,6 +405,10 @@ class FakePanel:
         app.router.add_get("/spweco/getctime.cgi", self.get_clock)
         app.router.add_post("/spweco/setctime.cgi", self.set_clock)
         app.router.add_post("/spweco/gethistory.cgi", self.history)
+        app.router.add_post("/spweco/activate.cgi", self.activate)
+        app.router.add_post("/spweco/deactivate.cgi", self.deactivate)
+        app.router.add_post("/spweco/exclude.cgi", self.exclude)
+        app.router.add_post("/spweco/include.cgi", self.include)
         return app
 
 
@@ -836,6 +933,133 @@ def test_unreachable_panel():
     except api.CannotConnect:
         return
     raise AssertionError("expected CannotConnect")
+
+
+def test_arm_sectors():
+    panel = FakePanel()
+    panel.auto_inhibit = set()
+    run(panel, lambda c: c.arm(CODE, [4, 3]))
+    assert panel.commands == [("activate", {"zone": [3, 4]})]
+    assert panel.content_types["activate"] == "application/json"
+    assert panel.calls.index("access") < panel.calls.index("activate")
+    assert panel.calls[-1] == "logout" and panel.session is None
+    assert panel.armed == {3, 4}
+
+
+def test_arm_isolates_open_inputs_with_auto_inhibition():
+    # Input 24 is open and sector 3 has auto-inhibition: the panel isolates it.
+    panel = FakePanel()
+    structure = model.parse_structure(STRUCTURE)
+
+    async def body(client):
+        await client.arm(CODE, [3])
+        return await client.read_states(structure)
+
+    state = run(panel, body)
+    assert state.armed_sectors == frozenset({3})
+    assert state.inputs[24].excluded and state.inputs[24].open
+
+
+def test_disarm_sectors():
+    panel = FakePanel()
+
+    async def body(client):
+        await client.arm(CODE, [3, 4])
+        await client.disarm(CODE, [3])
+
+    run(panel, body)
+    assert panel.commands[-1] == ("deactivate", {"zone": [3]})
+    assert panel.armed == {4}
+    # Disarming sector 3 brings back the input it isolated by itself.
+    assert panel.excluded_auto == set()
+    assert panel.calls.count("access") == 2
+    assert panel.calls[-1] == "logout" and panel.session is None
+
+
+def test_exclude_and_include_inputs():
+    panel = FakePanel()
+
+    async def body(client):
+        await client.exclude(CODE, [24, 18])
+        await client.arm(CODE, [3])
+        await client.disarm(CODE, [3])
+        assert panel.excluded_by_hand == {18, 24}  # isolated by hand: stays
+        await client.include(CODE, [18, 24])
+
+    run(panel, body)
+    paths = [path for path, _ in panel.commands]
+    assert paths == ["exclude", "activate", "deactivate", "include"]
+    assert panel.commands[0] == ("exclude", {"sensor": [18, 24]})
+    assert panel.commands[-1] == ("include", {"sensor": [18, 24]})
+    assert panel.excluded_by_hand == set()
+    assert panel.session is None
+
+
+def test_glitch_after_isolation():
+    # The fake panel reproduces the real one: right after an input is
+    # isolated, it reads open and in alarm for a moment.
+    panel = FakePanel()
+    panel.detailed_data = dict(DETAILED, sensorstate=[{"A": 1, "ID": 18, "O": 0, "X": 0}])
+    structure = model.parse_structure(STRUCTURE)
+
+    async def body(client):
+        await client.exclude(CODE, [24])
+        first = await client.read_states(structure)
+        await client.read_states(structure)
+        return first, await client.read_states(structure)
+
+    first, later = run(panel, body)
+    assert first.inputs[24].open and first.inputs[24].excluded
+    assert not later.inputs[24].open and later.inputs[24].excluded
+
+
+def test_refused_command():
+    panel = FakePanel()
+    panel.refuse_commands = True
+    try:
+        run(panel, lambda c: c.arm(CODE, [3]))
+    except api.CommandRefused as err:
+        assert "activate" in str(err)
+        assert panel.calls[-1] == "logout" and panel.session is None
+        return
+    raise AssertionError("expected CommandRefused")
+
+
+def test_command_with_wrong_code_is_not_sent():
+    panel = FakePanel()
+    try:
+        run(panel, lambda c: c.disarm("000000", [3]))
+    except api.InvalidCode:
+        assert panel.commands == []
+        assert panel.calls.count("access") == 1
+        return
+    raise AssertionError("expected InvalidCode")
+
+
+def test_command_needs_numbers():
+    for method in ("arm", "disarm", "exclude", "include"):
+        panel = FakePanel()
+        try:
+            run(panel, lambda c, m=method: getattr(c, m)(CODE, []))
+        except ValueError:
+            assert panel.calls == [], method
+            continue
+        raise AssertionError(f"{method} with no numbers must raise ValueError")
+
+
+def test_command_leaves_the_open_session():
+    panel = FakePanel()
+
+    async def body(client):
+        await client.open_session()
+        await client.arm(CODE, [4])
+        assert not client.connected and panel.session is None
+        await client.open_session()
+        assert panel.level == 1
+        await client.close_session()
+
+    run(panel, body)
+    assert panel.armed == {4}
 
 
 def main():

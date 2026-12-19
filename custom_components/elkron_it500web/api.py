@@ -25,8 +25,9 @@ The A flag of globalstates.cgi covers both alarm memories and tampers, F
 covers faults: when they are set the client also reads getbreakings.cgi and
 getfailures.cgi, the lists the web page shows, to tell them apart.
 
-Some pages need the user code: the clock (getctime/setctime) and the event
-history. with_code() sends the code to access.cgi, which raises the level of
+Some pages need the user code: the clock (getctime/setctime), the event
+history, arming and disarming sectors (activate/deactivate) and isolating
+inputs (exclude/include). with_code() sends the code to access.cgi, which raises the level of
 the session (authlevel), runs the operation, then logs out so the session never
 stays at that level: the next read logs in again at the base level. The code is
 never kept. An accepted code can add a "valid code" entry to the panel history.
@@ -44,7 +45,7 @@ import hashlib
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -75,6 +76,10 @@ ACCESS = "/spweco/access.cgi"
 GET_CLOCK = "/spweco/getctime.cgi"
 SET_CLOCK = "/spweco/setctime.cgi"
 HISTORY = "/spweco/gethistory.cgi"
+ARM = "/spweco/activate.cgi"
+DISARM = "/spweco/deactivate.cgi"
+EXCLUDE = "/spweco/exclude.cgi"
+INCLUDE = "/spweco/include.cgi"
 
 # Lowest authlevel at which the web page offers the pages that need a code.
 CODE_LEVEL = 2
@@ -129,6 +134,10 @@ class SessionLost(It500WebError):
 
 class AccessDenied(It500WebError):
     """The module answered 404 to a page above the level of a session still valid."""
+
+
+class CommandRefused(It500WebError):
+    """The module answered NAK to a command: arming, disarming, isolating an input."""
 
 
 class InvalidCode(It500WebError):
@@ -461,6 +470,35 @@ class It500WebClient:
 
         return await self.with_code(code, operation)
 
+    async def _command(self, code: str, path: str, key: str, numbers: Iterable[int]) -> None:
+        """Post {key: [numbers]} to path at the code's level, as the web page does."""
+        body = {key: sorted({int(n) for n in numbers})}
+        if not body[key]:
+            raise ValueError(f"{path}: nothing to send")
+
+        async def operation() -> None:
+            payload = await self._request("POST", path, body, as_json=True)
+            if payload.get("result") != "ACK":
+                raise CommandRefused(f"{path}: {payload.get('result')}")
+
+        await self.with_code(code, operation)
+
+    async def arm(self, code: str, sectors: Iterable[int]) -> None:
+        """Arm these sectors (activate.cgi). The panel answers in about 1.5 s."""
+        await self._command(code, ARM, "zone", sectors)
+
+    async def disarm(self, code: str, sectors: Iterable[int]) -> None:
+        """Disarm these sectors (deactivate.cgi)."""
+        await self._command(code, DISARM, "zone", sectors)
+
+    async def exclude(self, code: str, inputs: Iterable[int]) -> None:
+        """Isolate these inputs (exclude.cgi), until include() or the keypad brings them back."""
+        await self._command(code, EXCLUDE, "sensor", inputs)
+
+    async def include(self, code: str, inputs: Iterable[int]) -> None:
+        """Bring isolated inputs back (include.cgi)."""
+        await self._command(code, INCLUDE, "sensor", inputs)
+
     async def _keep_refreshing(self) -> None:
         while True:
             await asyncio.sleep(HISTORY_REFRESH_EVERY)
@@ -499,6 +537,7 @@ class It500WebClient:
 __all__ = [
     "AccessDenied",
     "CannotConnect",
+    "CommandRefused",
     "EmptyStatesError",
     "Identity",
     "InvalidAuth",
