@@ -15,12 +15,11 @@
 A Home Assistant integration for **Elkron MP500** alarm panels fitted with the **IT500WEB** network module. It talks to the module's own local web interface: no cloud, no Elkron account, no Hi-Connect.
 
 - One binary sensor per input and per sector, with alarm, tamper and exclusion details.
-- The panel state (disarmed, partly armed, fully armed) from the armed sectors.
+- Arming and disarming with the user code: the whole panel (away, plus home, night, vacation and custom with the sectors you choose) and each sector on its own.
+- Isolating inputs and bringing them back, with the user code.
 - Alarm memory, tamper and fault sensors, read from the lists the panel keeps.
 - An event entity that fires on every new alarm, tamper or fault, ready for automations.
 - With the user code, typed each time and never stored: read and set the panel clock, and read the panel's event history.
-
-Arming and disarming are **not supported yet**.
 
 > [!NOTE]
 > This is an unofficial project. It is not affiliated with, endorsed or supported by Elkron or Urmet. Elkron, Urmet and Hi-Connect are trademarks of their respective owners.
@@ -33,6 +32,7 @@ Arming and disarming are **not supported yet**.
 - [Configuration](#configuration)
 - [Reading modes](#reading-modes)
 - [Entities](#entities)
+- [Arming and isolation](#arming-and-isolation)
 - [Actions with the user code](#actions-with-the-user-code)
 - [Automation example](#automation-example)
 - [Known limitations](#known-limitations)
@@ -98,12 +98,14 @@ The setup goes through these pages:
 4. **Input names**: each field shows the input number and the name stored in the panel. Change them as you want them in Home Assistant.
 5. **Input types**: generic opening, door, window, garage door or motion detector. The type sets the icon and the wording of the state (open/closed, detected/clear). Nothing is guessed from the names: every input starts as a generic opening.
 6. **Sector names**: as for the inputs.
+7. **Sector types**: what each sector sensor shows. **Automatic** follows its inputs: motion when they are all motion detectors, opening when none is, safety (unsafe/safe) when they are mixed. Or choose a type yourself.
+8. **Arming modes**: the sectors that **Home**, **Night**, **Vacation** and **Custom** arm. A mode left empty is not offered; **Away** always arms every sector.
 
 The module is identified by its MAC address, so the same module cannot be added twice.
 
 ### Options
 
-**Settings → Devices & services → Elkron IT500WEB → Configure** opens the same pages: reading mode, polling settings, names, types and sector names. The first page also offers **Read the structure from the panel again**: use it after the installer has added, removed or renamed inputs or sectors. In polling mode the module must be free for the reread to succeed.
+**Settings → Devices & services → Elkron IT500WEB → Configure** opens the same pages: reading mode, polling settings, names, types, sector names and types, and arming modes. The first page also offers **Read the structure from the panel again**: use it after the installer has added, removed or renamed inputs or sectors. In polling mode the module must be free for the reread to succeed.
 
 If the web page password changes, Home Assistant shows a re-authentication request on the integration and asks for the new password only; the rest of the configuration is kept.
 
@@ -151,7 +153,7 @@ All entities belong to one device, **Elkron**, with the panel model and the modu
 | Entity | Example ID | State |
 |---|---|---|
 | One binary sensor per input | `binary_sensor.elkron_input_01` | On when the contact is open or the detector detects; device class from the chosen type |
-| One binary sensor per sector | `binary_sensor.elkron_sector_1` | On when any input of the sector is open |
+| One binary sensor per sector | `binary_sensor.elkron_sector_1` | On when any input of the sector is open; device class from the sector type (see [Configuration](#configuration)) |
 
 Input attributes:
 
@@ -164,19 +166,23 @@ Input attributes:
 | `excluded` | The input is excluded (bypassed) |
 | `sectors` | Sectors the input belongs to |
 
-Sector attributes: `sector_number`, `panel_name`, `armed` (the sector is armed), and `alarm`, `tamper`, `excluded` (true when any of its inputs is).
+Sector attributes: `sector_number`, `panel_name`, `armed` (the sector is armed), `alarm`, `tamper`, `excluded` (true when any of its inputs is), and the sector's inputs as `input_numbers` and as the entity IDs of their sensors in `inputs`.
 
 ### Panel
 
-`alarm_control_panel.elkron_panel` shows the arming state, worked out from the armed sectors with the same rule the module's web page uses:
+`alarm_control_panel.elkron_panel` arms and disarms the whole panel, see [Arming and isolation](#arming-and-isolation). Its state comes from the armed sectors:
 
 | Armed sectors | State |
 |---|---|
 | None | Disarmed |
-| Some | Armed custom bypass (partly armed) |
 | All | Armed away |
+| Exactly those of Home, Night, Vacation or Custom | That mode |
+| Any other combination | Armed custom bypass |
+| A command just sent, not yet shown by the panel | Arming / Disarming (at most 15 seconds) |
 
-Attributes: `armed_sectors` (list of sector numbers) and `armed_level` (raw value reported by the module, for diagnosis). The entity is read only: it offers no arm or disarm actions.
+Attributes: `armed_sectors` (list of sector numbers) and `armed_level` (raw value reported by the module, for diagnosis).
+
+One more alarm panel per sector, `alarm_control_panel.elkron_sector_1` and so on, named after the sector: **Armed away** when the sector is armed, **Disarmed** otherwise. Attributes: `sector_number`, `input_numbers`, `inputs`.
 
 ### Alarm memory, tamper, fault
 
@@ -219,6 +225,28 @@ Alarm memories and tampers stay listed until they are cleared on the keypad.
 
 The event data carries the same fields as an `entries` item: `device_type`, `number`, `name`, `description`, `panel_time`. An entry that leaves the list and comes back fires again, and so does a new alarm on the same input (it has a new panel time).
 
+## Arming and isolation
+
+Every command asks for the **user code**, the one you type on the keypad, and never stores it (see [Actions with the user code](#actions-with-the-user-code) for how the code is handled).
+
+- **Panel entity.** **Away** arms every sector; **Home**, **Night**, **Vacation** and **Custom** arm the sectors chosen in the options. **Disarm** disarms every armed sector.
+- **Sector entities.** **Arm away** on a sector arms that sector on top of those already armed; **Disarm** disarms that sector only. Home Assistant offers no other wording for it.
+- **Arming only adds sectors.** It never disarms one: asking the panel entity for a mode with fewer sectors than those armed (Home while Away is armed) is refused. Disarm first.
+- **Open inputs.** When inputs of the sectors to arm are open and not isolated, the first request sends nothing and lists them; the **same request within 30 seconds** arms anyway. A sector programmed with **auto-inhibition** then isolates the open inputs by itself and brings them back at disarming. On a sector without it an open input may trigger the alarm: close or isolate it first. The module does not tell which sectors have auto-inhibition: ask your installer, or check in Hi-Connect.
+- **Isolation.** **Isolate inputs** and **Bring inputs back** take input sensors and work at any time, armed sectors included, as the panel allows (the module's web page offers them only while disarmed). An input isolated this way stays isolated after disarming, until brought back. When an isolation touches an armed sector, the integration logs a warning and says so in the response.
+- **A few seconds.** The panel answers a command in about 1.5 seconds and shows it 1–4 seconds later; meanwhile the entity reports Arming or Disarming. Right after an isolation the module reports the isolated inputs as open and in alarm for up to 1.5 seconds: the integration keeps the previous input states for 3 seconds after every command, so this never shows.
+- **Elkron notifications** arrive as for any arming from the web page: origin "Web-server".
+
+Actions for scripts and automations:
+
+| Action | What it does |
+|---|---|
+| `elkron_it500web.arm` | Arms by `mode` (`away`, `home`, `night`, `vacation`, `custom`) or by `sectors` (a list of numbers, exactly those: any other armed sector makes it fail). `allow_open_inputs: true` arms at once with open inputs. Optional response: `sectors`, those actually sent. |
+| `elkron_it500web.exclude_inputs` | Isolates the chosen input sensors (`inputs`). Optional response: `inputs`, `armed_sectors` (armed sectors the inputs belong to). |
+| `elkron_it500web.include_inputs` | Brings isolated inputs back. Same response. |
+
+`arm` takes `config_entry_id` and `code`; the input actions take `inputs` and `code`. Disarming in automations uses the standard `alarm_control_panel.alarm_disarm`.
+
 ## Actions with the user code
 
 The panel clock and the event history are only served after the **user code** is typed, as on the module's web page: the same code you type on the keypad (the Master code on most installations). The integration asks for it in each action and **never stores it**: it is sent once to the module, the operation runs, then Home Assistant logs out and reconnects without it, so it never stays connected at that level.
@@ -236,6 +264,7 @@ Good to know:
 - **An accepted code can add a "valid code" entry** to the panel's own history, as when it is typed on the web page. Not every code shows up there.
 - **A wrong code is sent once and never retried.** After several wrong codes the panel locks the access for a while; the action says for how long.
 - **Persistent mode**: during an action the states pause for a couple of seconds while Home Assistant reconnects.
+- **Home Assistant's own debug log shows it.** With `homeassistant.core` at debug level, Home Assistant logs the data of every action call, codes included, for every integration. The integration's own log never contains the code.
 - **A code written in a script or automation is stored there.** The integration keeps none, but Home Assistant keeps whatever you put in your own YAML.
 - **Developer tools remember the code.** The Actions page keeps in the browser what you last typed for each action, the code included. Clear the field after use, or use the repair below.
 - **The panel follows daylight saving time by itself** when the installer enabled it. After a reset it believes it is summer, so right after a clock write in winter it moves its clock back by an hour (forward in the opposite case). The synchronisation reads the clock back and, when it moved, writes it once more. From the keypad or the web page, set the time twice.
@@ -271,7 +300,8 @@ Remove the condition, or change it to `'tamper'` or `'fault'`, to be notified of
 ## Known limitations
 
 - **One session at a time.** The module has a single session, shared by Home Assistant, the Elkron app, the web page and Hi-Connect. See [Reading modes](#reading-modes) for how each mode deals with it.
-- **No arming yet.** Arming and disarming are not supported yet. The only change the integration makes to the panel is setting its clock, when you ask for it.
+- **Auto-inhibition is invisible.** The module does not say which sectors isolate open inputs by themselves at arming: see [Arming and isolation](#arming-and-isolation).
+- **No exit time shown.** Arming from the web shows no exit delay on the keypad and in the states: the sector is armed at once.
 - **Entries present at startup fire no event.** When Home Assistant starts, the entries already in the panel's lists are taken as known: the Alarm memory, Tamper and Fault sensors report them, but the Panel event does not fire for them.
 - **`panel_time` comes from the panel clock**, which may be wrong: the panel goes back to a factory date when both mains and battery are disconnected. Use the time of the Home Assistant event when the exact moment matters, and [set the clock](#actions-with-the-user-code) when it is wrong.
 - **Descriptions are in the module's language.** The `description` fields come from the module as they are, in the language set on the IT500WEB.
@@ -309,6 +339,14 @@ While the IT500WEB restarts it answers HTTP 503. The integration treats this as 
 ### Cannot connect
 
 Check that the module's web page opens from a device on the same network as Home Assistant, and that Home Assistant really is on the module's network: the module ignores requests from other networks.
+
+### "Open inputs" when arming
+
+The sectors to arm have open inputs that are not isolated, listed in the message. Close them, isolate them, or repeat the same request within 30 seconds to arm anyway (see [Arming and isolation](#arming-and-isolation)).
+
+### "The panel refused the command"
+
+The panel answered no to an arming, disarming or isolation. Check the keypad for a reason (an alarm in progress, a fault, the installer's programming) and try again.
 
 ### User code refused
 

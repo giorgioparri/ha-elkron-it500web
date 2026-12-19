@@ -312,6 +312,112 @@ def test_history_empty():
     assert model.parse_history([]) == ()
 
 
+# Arming and isolation. exsensor lists the inputs that can be isolated; the
+# real panel lists them all, here input 18 is left out to test the filter.
+STRUCTURE_EXSENSOR = dict(
+    STRUCTURE,
+    exsensor=[item for item in STRUCTURE["cfgsensor"] if item["NID"] != 18],
+)
+
+
+def state_with(armed=(), open_=(), excluded=()):
+    """A panel state with these sectors armed and these inputs open or isolated."""
+    structure = model.parse_structure(STRUCTURE)
+    numbers = sorted(set(open_) | set(excluded))
+    detailed = {
+        "activezone": list(armed),
+        "sensorstate": [
+            {"A": 0, "ID": n, "O": int(n in open_), "X": int(n in excluded)} for n in numbers
+        ],
+    }
+    return model.parse_states(dict(GLOBAL_IDLE, I=1 if armed else 0), detailed, structure)
+
+
+def test_excludable_inputs():
+    assert model.parse_structure(STRUCTURE_EXSENSOR).excludable == frozenset({9, 13, 16, 24})
+    # Without exsensor the module does not say: no input is refused.
+    assert model.parse_structure(STRUCTURE).excludable is None
+
+
+def test_not_excludable():
+    structure = model.parse_structure(STRUCTURE_EXSENSOR)
+    assert model.not_excludable(structure, [13, 24]) == ()
+    assert model.not_excludable(structure, [24, 18, 99]) == (18, 99)
+    # Unknown inputs are refused even when exsensor is missing.
+    assert model.not_excludable(model.parse_structure(STRUCTURE), [13, 99]) == (99,)
+
+
+def test_default_sector_class():
+    structure = model.parse_structure(STRUCTURE)
+    types = {9: "door", 13: "window", 16: "window", 18: "motion", 24: "garage_door"}
+    assert model.default_sector_class(structure, 3, types) == "opening"  # 9, 13, 16, 24
+    assert model.default_sector_class(structure, 4, types) == "safety"  # 9 and 18
+    motion_only = model.parse_structure(
+        dict(STRUCTURE, cfgsensor=[{"NAME": "M", "NID": 18, "PID": [4]}])
+    )
+    assert model.default_sector_class(motion_only, 4, types) == "motion"
+    # Inputs with no type chosen count as contacts, the integration's default.
+    assert model.default_sector_class(structure, 1, {}) == "opening"
+    # A sector with no inputs.
+    assert model.default_sector_class(motion_only, 1, types) == "safety"
+
+
+def test_sectors_to_arm():
+    structure = model.parse_structure(STRUCTURE)
+    assert model.sectors_to_arm(state_with(), structure, {1, 3}) == frozenset({1, 3})
+    # Already armed sectors are not sent again.
+    assert model.sectors_to_arm(state_with(armed=[1]), structure, {1, 3, 4}) == frozenset({3, 4})
+    assert model.sectors_to_arm(state_with(armed=[1, 3]), structure, {1, 3}) == frozenset()
+
+
+def test_sectors_to_arm_never_disarms():
+    structure = model.parse_structure(STRUCTURE)
+    try:
+        model.sectors_to_arm(state_with(armed=[1, 4]), structure, {1, 3})
+    except model.WouldDisarmError as err:
+        assert err.sectors == (4,)
+    else:
+        raise AssertionError("arming must not drop an armed sector")
+
+
+def test_sectors_to_arm_rejects_unknown_or_empty():
+    structure = model.parse_structure(STRUCTURE)
+    for target in (set(), {2}, {1, 2}):
+        try:
+            model.sectors_to_arm(state_with(), structure, target)
+        except ValueError:
+            continue
+        raise AssertionError(f"sectors {target} must be refused")
+
+
+def test_open_inputs():
+    structure = model.parse_structure(STRUCTURE)
+    state = state_with(open_=[13, 18, 24], excluded=[24])
+    # 24 is open but isolated, 18 is in another sector.
+    assert model.open_inputs(state, structure, {3}) == (13,)
+    assert model.open_inputs(state, structure, {3, 4}) == (13, 18)
+    assert model.open_inputs(state, structure, {1}) == ()
+
+
+def test_arming_mode():
+    structure = model.parse_structure(STRUCTURE)
+    modes = {"home": frozenset({1, 3}), "night": frozenset({1})}
+    cases = (([], "disarmed"), ([1, 3], "home"), ([1], "night"), ([3], "custom"))
+    for armed, expected in cases + (([1, 3, 4], "away"),):
+        assert model.arming_mode(state_with(armed=armed), structure, modes) == expected, armed
+    # A mode set to every sector still reads as away.
+    assert model.arming_mode(state_with(armed=[1, 3, 4]), structure, {"home": {1, 3, 4}}) == "away"
+    assert model.arming_mode(state_with(armed=[1]), structure, {}) == "custom"
+
+
+def test_armed_sectors_of_inputs():
+    structure = model.parse_structure(STRUCTURE)
+    state = state_with(armed=[1])
+    # Input 9 is in sectors 1, 3 and 4, of which 1 is armed.
+    assert model.armed_sectors_of(state, structure, [9, 13]) == (1,)
+    assert model.armed_sectors_of(state, structure, [13, 18]) == ()
+
+
 def main():
     tests = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
     failed = 0

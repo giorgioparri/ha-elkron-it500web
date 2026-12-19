@@ -6,7 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-18
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- Arming and disarming from the **Panel** entity with the user code, typed each time and never stored. **Away** arms every sector; **Home**, **Night**, **Vacation** and **Custom** arm the sectors you choose in the new **Arming modes** options page (a mode left empty is not offered).
+- One alarm panel entity per sector, to arm a sector on top of the armed ones or disarm it alone.
+- Arming only adds sectors: going to a mode with fewer sectors asks you to disarm first.
+- With inputs open and not isolated, the first arming request lists them and the same request within 30 seconds arms. A sector with auto-inhibition then isolates them; one without it may raise an alarm.
+- Actions **Arm** (by mode or by sectors, with an option to arm at once with open inputs, for automations), **Isolate inputs** and **Bring inputs back** (inputs chosen as entities, armed sectors included).
+- New **Sector types** options page: each sector sensor follows its inputs (motion, opening, or safety when mixed) or takes the type you choose.
+- Sector sensors list their inputs in the `input_numbers` and `inputs` attributes.
+
+### Changed
+
+- Sector sensors are no longer always shown as openings: a sector of motion detectors now reads Detected/Clear. Open the options to choose another type.
+- The Panel state shows the matching mode (Home, Night, Vacation, Custom) and Arming/Disarming while a command is on its way, instead of only disarmed, partly armed and fully armed.
+
+## [0.2.0] - 2026-12-19
 
 ### Added
 
@@ -53,7 +70,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Session busy diagnostic sensor, on while the Elkron app, the web page or Hi-Connect holds the module's only session; states are kept for up to 5 minutes while the module is busy, then become unavailable.
 - English and Italian translations of the setup pages and entity names.
 
-[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.0...v0.1.1

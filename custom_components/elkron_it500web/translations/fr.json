@@ -49,6 +49,26 @@
         "title": "Noms des secteurs",
         "description": "Chaque champ indique le numéro du secteur et le nom enregistré dans la centrale."
       },
+      "sector_types": {
+        "title": "Types des secteurs",
+        "description": "Choisissez ce que montre chaque secteur. **Automatique** suit ses entrées : mouvement si ce sont toutes des détecteurs de mouvement, ouverture si aucune ne l'est, sécurité (dangereux/sûr) si elles sont mélangées. Le secteur est actif quand au moins une de ses entrées est ouverte ou détecte."
+      },
+      "arm_modes": {
+        "title": "Modes de mise en service",
+        "description": "Absent met toujours en service tous les secteurs. Choisissez les secteurs que mettent en service Domicile, Nuit, Vacances et Personnalisé ; un mode laissé vide n'est pas proposé. La mise en service ne fait qu'ajouter des secteurs : pour passer à un mode avec moins de secteurs, désactivez d'abord. Chaque secteur a aussi sa propre entité, pour le mettre en service ou le désactiver seul.",
+        "data": {
+          "home": "Domicile",
+          "night": "Nuit",
+          "vacation": "Vacances",
+          "custom": "Personnalisé"
+        },
+        "data_description": {
+          "home": "Secteurs mis en service par Domicile.",
+          "night": "Secteurs mis en service par Nuit.",
+          "vacation": "Secteurs mis en service par Vacances.",
+          "custom": "Secteurs mis en service par Personnalisé."
+        }
+      },
       "reauth_confirm": {
         "title": "Mettre à jour le mot de passe",
         "description": "Le module a refusé les identifiants enregistrés pour l'utilisateur {username}. Saisissez le mot de passe actuel de la page web.",
@@ -106,6 +126,26 @@
       "sectors": {
         "title": "Noms des secteurs",
         "description": "Chaque champ indique le numéro du secteur et le nom enregistré dans la centrale."
+      },
+      "sector_types": {
+        "title": "Types des secteurs",
+        "description": "Choisissez ce que montre chaque secteur. **Automatique** suit ses entrées : mouvement si ce sont toutes des détecteurs de mouvement, ouverture si aucune ne l'est, sécurité (dangereux/sûr) si elles sont mélangées. Le secteur est actif quand au moins une de ses entrées est ouverte ou détecte."
+      },
+      "arm_modes": {
+        "title": "Modes de mise en service",
+        "description": "Absent met toujours en service tous les secteurs. Choisissez les secteurs que mettent en service Domicile, Nuit, Vacances et Personnalisé ; un mode laissé vide n'est pas proposé. La mise en service ne fait qu'ajouter des secteurs : pour passer à un mode avec moins de secteurs, désactivez d'abord. Chaque secteur a aussi sa propre entité, pour le mettre en service ou le désactiver seul.",
+        "data": {
+          "home": "Domicile",
+          "night": "Nuit",
+          "vacation": "Vacances",
+          "custom": "Personnalisé"
+        },
+        "data_description": {
+          "home": "Secteurs mis en service par Domicile.",
+          "night": "Secteurs mis en service par Nuit.",
+          "vacation": "Secteurs mis en service par Vacances.",
+          "custom": "Secteurs mis en service par Personnalisé."
+        }
       }
     },
     "error": {
@@ -139,6 +179,26 @@
         "30": "30 derniers jours",
         "90": "90 derniers jours",
         "365": "Dernière année"
+      }
+    },
+    "sector_class": {
+      "options": {
+        "auto": "Automatique (d'après les entrées)",
+        "opening": "Ouverture générique",
+        "door": "Porte",
+        "window": "Fenêtre",
+        "garage_door": "Porte de garage",
+        "motion": "Détecteur de mouvement",
+        "safety": "Sécurité (dangereux/sûr)"
+      }
+    },
+    "arm_mode": {
+      "options": {
+        "away": "Absent (tous les secteurs)",
+        "home": "Domicile",
+        "night": "Nuit",
+        "vacation": "Vacances",
+        "custom": "Personnalisé"
       }
     }
   },
@@ -252,6 +312,60 @@
           "description": "Combien de jours en arrière."
         }
       }
+    },
+    "arm": {
+      "name": "Mettre en service",
+      "description": "Met en service des secteurs avec le code utilisateur. La mise en service ne fait qu'ajouter des secteurs : aucun n'est désactivé. Avec des entrées ouvertes et non isolées dans les secteurs à mettre en service, le premier appel ne fait que les lister et le même appel dans les 30 secondes met en service ; autorisez les entrées ouvertes pour mettre en service tout de suite. Une centrale avec auto-inhibition isole les entrées ouvertes ; une centrale sans peut déclencher une alarme.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code que vous tapez au clavier. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Absent met en service tous les secteurs ; Domicile, Nuit, Vacances et Personnalisé les secteurs choisis dans les options. Utilisez soit ce champ, soit les secteurs."
+        },
+        "sectors": {
+          "name": "Secteurs",
+          "description": "Numéros des secteurs à mettre en service, par exemple [1, 3]. Utilisez soit ce champ, soit le mode."
+        },
+        "allow_open_inputs": {
+          "name": "Autoriser les entrées ouvertes",
+          "description": "Mettre en service tout de suite même avec des entrées ouvertes et non isolées."
+        }
+      }
+    },
+    "exclude_inputs": {
+      "name": "Isoler des entrées",
+      "description": "Isole des entrées avec le code utilisateur, secteurs en service compris. Elles restent isolées jusqu'à leur réintégration, même après la désactivation.",
+      "fields": {
+        "inputs": {
+          "name": "Entrées",
+          "description": "Capteurs d'entrée d'une seule entrée Elkron IT500WEB."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code que vous tapez au clavier. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        }
+      }
+    },
+    "include_inputs": {
+      "name": "Réintégrer des entrées",
+      "description": "Réintègre des entrées isolées avec le code utilisateur.",
+      "fields": {
+        "inputs": {
+          "name": "Entrées",
+          "description": "Capteurs d'entrée d'une seule entrée Elkron IT500WEB."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code que vous tapez au clavier. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        }
+      }
     }
   },
   "exceptions": {
@@ -278,6 +392,33 @@
     },
     "entry_not_loaded": {
       "message": "L'entrée Elkron IT500WEB n'est pas chargée."
+    },
+    "command_refused": {
+      "message": "La centrale a refusé la commande."
+    },
+    "would_disarm": {
+      "message": "La mise en service ne fait qu'ajouter des secteurs : il faudrait d'abord désactiver {sectors}. Désactivez, puis remettez en service."
+    },
+    "no_sectors": {
+      "message": "Aucun secteur valide à mettre en service."
+    },
+    "open_inputs": {
+      "message": "Entrées ouvertes : {inputs}. Recommencez dans les {seconds} secondes pour mettre en service quand même : une centrale avec auto-inhibition les isole, une centrale sans peut déclencher une alarme."
+    },
+    "not_excludable": {
+      "message": "Ces entrées ne peuvent pas être isolées : {inputs}."
+    },
+    "mode_not_configured": {
+      "message": "Le mode {mode} n'a aucun secteur : choisissez-les dans les options de l'intégration."
+    },
+    "not_an_input": {
+      "message": "{entity_id} n'est pas une entrée d'une entrée Elkron IT500WEB."
+    },
+    "one_panel": {
+      "message": "Choisissez les entrées d'une seule entrée Elkron IT500WEB."
+    },
+    "code_required": {
+      "message": "Saisissez le code utilisateur."
     }
   },
   "issues": {
