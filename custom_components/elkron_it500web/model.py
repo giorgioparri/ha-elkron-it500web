@@ -3,7 +3,8 @@
 Pure functions, no Home Assistant imports: they turn the JSON answers of
 plantstructure.cgi, globalstates.cgi, detailedstates.cgi, getbreakings.cgi,
 getfailures.cgi, getctime.cgi and gethistory.cgi into typed data, and build
-the body of setctime.cgi.
+the body of setctime.cgi. The rest decides what arming and isolation send:
+which sectors are still to arm, which inputs are open, which can be isolated.
 
 The A flag of globalstates and sensorstate is set both by an alarm memory and
 by a tamper: only getbreakings.cgi tells them apart, by category.
@@ -11,6 +12,7 @@ by a tamper: only getbreakings.cgi tells them apart, by category.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
@@ -47,6 +49,8 @@ class Sector:
 class PlantStructure:
     inputs: dict[int, Input]
     sectors: dict[int, Sector]
+    # Inputs that may be isolated ("exsensor"); None when the module does not say.
+    excludable: frozenset[int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +109,11 @@ def parse_structure(data: dict) -> PlantStructure:
         int(item["NID"]): Sector(number=int(item["NID"]), name=str(item.get("NAME", "")).strip())
         for item in data.get("cfgzone", [])
     }
-    return PlantStructure(inputs=inputs, sectors=sectors)
+    exsensor = data.get("exsensor")
+    excludable = (
+        frozenset(int(item["NID"]) for item in exsensor) if isinstance(exsensor, list) else None
+    )
+    return PlantStructure(inputs=inputs, sectors=sectors, excludable=excludable)
 
 
 # The module's web page refuses clock dates before this year; the panel keeps
@@ -289,3 +297,107 @@ def sector_state(state: PanelState, structure: PlantStructure, sector: int) -> I
         excluded=any(m.excluded for m in members),
         tamper=any(m.tamper for m in members),
     )
+
+
+# Binary sensor device classes for a sector, as the inputs' types suggest.
+MOTION = "motion"
+SECTOR_OPENING = "opening"
+SECTOR_MIXED = "safety"
+
+
+class WouldDisarmError(Exception):
+    """Arming these sectors would mean disarming others first."""
+
+    def __init__(self, sectors: tuple[int, ...]) -> None:
+        super().__init__(f"sectors {list(sectors)} are armed and not in the request")
+        self.sectors = sectors
+
+
+def not_excludable(structure: PlantStructure, inputs: Iterable[int]) -> tuple[int, ...]:
+    """The inputs that cannot be isolated: unknown, or left out of exsensor."""
+    allowed = structure.excludable if structure.excludable is not None else structure.inputs
+    return tuple(sorted({n for n in inputs if n not in structure.inputs or n not in allowed}))
+
+
+def default_sector_class(
+    structure: PlantStructure, sector: int, input_types: Mapping[int, str]
+) -> str:
+    """Motion when all inputs of the sector are motion sensors, opening when none is.
+
+    A mixed sector, or one with no inputs, gets safety ("unsafe" / "safe").
+    Inputs with no type chosen count as contacts, the integration's default.
+    """
+    types = {
+        input_types.get(number) == MOTION
+        for number, item in structure.inputs.items()
+        if sector in item.sectors
+    }
+    if types == {True}:
+        return MOTION
+    if types == {False}:
+        return SECTOR_OPENING
+    return SECTOR_MIXED
+
+
+def sectors_to_arm(
+    state: PanelState, structure: PlantStructure, target: Iterable[int]
+) -> frozenset[int]:
+    """The sectors of target still to arm. Arming only adds sectors, never removes one.
+
+    Raises ValueError for an empty target or unknown sectors, WouldDisarmError
+    when sectors outside target are armed.
+    """
+    wanted = frozenset(target)
+    if not wanted:
+        raise ValueError("no sectors to arm")
+    unknown = wanted - set(structure.sectors)
+    if unknown:
+        raise ValueError(f"unknown sectors {sorted(unknown)}")
+    armed = state.armed_sectors & set(structure.sectors)
+    extra = armed - wanted
+    if extra:
+        raise WouldDisarmError(tuple(sorted(extra)))
+    return wanted - armed
+
+
+def open_inputs(
+    state: PanelState, structure: PlantStructure, sectors: Iterable[int]
+) -> tuple[int, ...]:
+    """Inputs of these sectors that are open and not isolated."""
+    wanted = set(sectors)
+    return tuple(
+        number
+        for number, item in sorted(structure.inputs.items())
+        if wanted & set(item.sectors)
+        and state.inputs.get(number, REST).open
+        and not state.inputs.get(number, REST).excluded
+    )
+
+
+def arming_mode(
+    state: PanelState, structure: PlantStructure, modes: Mapping[str, Iterable[int]]
+) -> str:
+    """disarmed, away (all sectors), the first mode whose sectors match, or custom."""
+    all_sectors = frozenset(structure.sectors)
+    armed = state.armed_sectors & all_sectors
+    if not armed:
+        return "disarmed"
+    if armed == all_sectors:
+        return "away"
+    for name, sectors in modes.items():
+        if frozenset(sectors) == armed:
+            return name
+    return "custom"
+
+
+def armed_sectors_of(
+    state: PanelState, structure: PlantStructure, inputs: Iterable[int]
+) -> tuple[int, ...]:
+    """Armed sectors that these inputs belong to."""
+    sectors = {
+        sector
+        for number in inputs
+        if number in structure.inputs
+        for sector in structure.inputs[number].sectors
+    }
+    return tuple(sorted(sectors & state.armed_sectors))
