@@ -3,7 +3,7 @@
 Read or set the panel clock, read the event history, arm sectors (with the
 option to arm even with open inputs, for automations), isolate inputs and
 bring them back; with the master code, read and change the enables (keys,
-user codes, remote disarm, technician) and read, edit or delete the contacts
+user codes, remote disarm), enable the technician, and read, edit or delete the contacts
 (deleting asks for the same call twice). The code is a field of each call and
 is never stored or logged. An accepted code can add a "valid code" entry to
 the panel's own history. The connection test needs no code.
@@ -35,13 +35,15 @@ from .const import (
     ATTR_PERIOD,
     ATTR_REMOTE_DISARM,
     ATTR_SECTORS,
-    ATTR_TECHNICIAN,
     CODE_PATTERN,
     DEFAULT_HISTORY_PERIOD,
     DOMAIN,
+    REMOTE_DISARM_ALLOW,
+    REMOTE_DISARM_FORBID,
     SERVICE_ARM,
     SERVICE_DELETE_CONTACT,
     SERVICE_EDIT_CONTACT,
+    SERVICE_ENABLE_TECHNICIAN,
     SERVICE_EXCLUDE,
     SERVICE_GET_CONTACTS,
     SERVICE_GET_ENABLES,
@@ -95,8 +97,7 @@ SET_ENABLES_SCHEMA = CLOCK_SCHEMA.extend(
         vol.Optional(ATTR_DISABLE_KEYS, default=[]): _NUMBERS,
         vol.Optional(ATTR_ENABLE_USERS, default=[]): _NUMBERS,
         vol.Optional(ATTR_DISABLE_USERS, default=[]): _NUMBERS,
-        vol.Optional(ATTR_REMOTE_DISARM): cv.boolean,
-        vol.Optional(ATTR_TECHNICIAN, default=False): cv.boolean,
+        vol.Optional(ATTR_REMOTE_DISARM): vol.In([REMOTE_DISARM_ALLOW, REMOTE_DISARM_FORBID]),
     }
 )
 CONTACT_SCHEMA = CLOCK_SCHEMA.extend(
@@ -207,10 +208,15 @@ async def _set_enables(call: ServiceCall) -> ServiceResponse:
         disable_keys=call.data[ATTR_DISABLE_KEYS],
         enable_users=call.data[ATTR_ENABLE_USERS],
         disable_users=call.data[ATTR_DISABLE_USERS],
-        remote_disarm=call.data.get(ATTR_REMOTE_DISARM),
-        technician=call.data[ATTR_TECHNICIAN],
+        remote_disarm={REMOTE_DISARM_ALLOW: True, REMOTE_DISARM_FORBID: False}.get(
+            call.data.get(ATTR_REMOTE_DISARM, "")
+        ),
     )
     return result if call.return_response else None
+
+
+async def _enable_technician(call: ServiceCall) -> None:
+    await _coordinator(call.hass, call).async_enable_technician(call.data[ATTR_CODE])
 
 
 async def _get_contacts(call: ServiceCall) -> ServiceResponse:
@@ -258,6 +264,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_SET_ENABLES, _set_enables, SET_ENABLES_SCHEMA, SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_ENABLE_TECHNICIAN, _enable_technician, CLOCK_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_GET_CONTACTS, _get_contacts, CLOCK_SCHEMA, SupportsResponse.ONLY

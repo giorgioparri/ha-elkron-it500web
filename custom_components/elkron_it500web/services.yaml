@@ -152,11 +152,24 @@ set_enables:
         object:
     remote_disarm:
       selector:
-        boolean:
-    enable_technician:
-      default: false
+        select:
+          translation_key: remote_disarm
+          options:
+            - allow
+            - forbid
+
+enable_technician:
+  fields:
+    config_entry_id:
+      required: true
       selector:
-        boolean:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
 
 get_contacts:
   fields:

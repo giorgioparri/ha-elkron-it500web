@@ -207,6 +207,12 @@
         "voice": "Voice call",
         "sms": "SMS"
       }
+    },
+    "remote_disarm": {
+      "options": {
+        "allow": "Allow",
+        "forbid": "Forbid"
+      }
     }
   },
   "entity": {
@@ -390,7 +396,7 @@
     },
     "set_enables": {
       "name": "Set enables",
-      "description": "Enables and disables keys and user codes, enables or disables remote disarm, and enables the technician, with the Master code. Disabling suspends a key or a code without deleting it.",
+      "description": "Enables and disables keys and user codes, and allows or forbids remote disarm, with the Master code. Disabling suspends a key or a code without deleting it.",
       "fields": {
         "config_entry_id": {
           "name": "Integration entry",
@@ -418,11 +424,21 @@
         },
         "remote_disarm": {
           "name": "Remote disarm",
-          "description": "On to allow disarming from a distance (for example the telephone voice menu), off to forbid it. Leave the field out to keep it as it is. The app and the web page disarm either way."
+          "description": "Allow or forbid disarming from a distance (for example the telephone voice menu). Leave the field unticked to keep it as it is. The app and the web page disarm either way."
+        }
+      }
+    },
+    "enable_technician": {
+      "name": "Enable technician",
+      "description": "Lets the technician code into the keypad menu, with the Master code. The panel ends it as soon as any user code or key is used, a code sent by Home Assistant included.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
         },
-        "enable_technician": {
-          "name": "Enable technician",
-          "description": "Lets the technician code into the keypad menu. The panel ends it as soon as any user code or key is used, a code sent by Home Assistant included."
+        "code": {
+          "name": "User code",
+          "description": "The Master code you type on the keypad: only the Master code can do this. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
         }
       }
     },

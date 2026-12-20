@@ -207,6 +207,12 @@
         "voice": "Appel vocal",
         "sms": "SMS"
       }
+    },
+    "remote_disarm": {
+      "options": {
+        "allow": "Autoriser",
+        "forbid": "Interdire"
+      }
     }
   },
   "entity": {
@@ -390,7 +396,7 @@
     },
     "set_enables": {
       "name": "Définir les autorisations",
-      "description": "Autorise et interdit des badges et des codes utilisateur, autorise ou interdit la désactivation à distance et autorise le technicien, avec le code Maître. Interdire suspend un badge ou un code sans le supprimer.",
+      "description": "Autorise et interdit des badges et des codes utilisateur, et autorise ou interdit la désactivation à distance, avec le code Maître. Interdire suspend un badge ou un code sans le supprimer.",
       "fields": {
         "config_entry_id": {
           "name": "Entrée de l'intégration",
@@ -418,11 +424,21 @@
         },
         "remote_disarm": {
           "name": "Désactivation à distance",
-          "description": "Activé pour permettre la désactivation à distance (par exemple le menu vocal téléphonique), désactivé pour l'interdire. Laissez le champ de côté pour ne pas le changer. L'application et la page web désactivent dans tous les cas."
+          "description": "Autoriser ou interdire la désactivation à distance (par exemple le menu vocal téléphonique). Laissez le champ non coché pour ne pas le changer. L'application et la page web désactivent dans tous les cas."
+        }
+      }
+    },
+    "enable_technician": {
+      "name": "Autoriser le technicien",
+      "description": "Permet au code technicien d'entrer dans le menu du clavier, avec le code Maître. La centrale y met fin dès qu'un code utilisateur ou un badge est utilisé, y compris un code envoyé par Home Assistant.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
         },
-        "enable_technician": {
-          "name": "Autoriser le technicien",
-          "description": "Permet au code technicien d'entrer dans le menu du clavier. La centrale y met fin dès qu'un code utilisateur ou un badge est utilisé, y compris un code envoyé par Home Assistant."
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code Maître que vous tapez sur le clavier : seul le code Maître peut le faire. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
         }
       }
     },
