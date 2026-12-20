@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
+### Added
+
+- Actions **Get enables** and **Set enables**, with the Master code: enable and disable keys and user codes, allow or forbid remote disarm, and enable the technician (until the next code or key is used, one sent by Home Assistant included).
+- Actions **Get contacts** and **Edit contact**, with the Master code: read the email addresses and phone numbers the panel notifies, and change one; its events and sectors stay as they are.
+- Action **Delete contact**, with the Master code. It cannot be undone, so the first call only says what would be deleted, the same call within 30 seconds deletes it, and only when the address given is the contact's current one.
+- Action **Test connection**: the module tests internet and VPN and sends a test email to every address. No code needed; no button, so a tap sends no emails.
+- README: two example scripts, **Isolate alarm inputs** and **Bring alarm inputs back**, to pick inputs and type the code from a dialog.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added
@@ -75,7 +85,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Session busy diagnostic sensor, on while the Elkron app, the web page or Hi-Connect holds the module's only session; states are kept for up to 5 minutes while the module is busy, then become unavailable.
 - English and Italian translations of the setup pages and entity names.
 
-[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/giorgioparri/ha-elkron-it500web/compare/v0.1.1...v0.1.2
