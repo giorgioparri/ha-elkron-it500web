@@ -108,3 +108,139 @@ include_inputs:
       selector:
         text:
           type: password
+
+get_enables:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+
+set_enables:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+    enable_keys:
+      example: "[1, 3]"
+      selector:
+        object:
+    disable_keys:
+      example: "[1, 3]"
+      selector:
+        object:
+    enable_users:
+      example: "[1, 3]"
+      selector:
+        object:
+    disable_users:
+      example: "[1, 3]"
+      selector:
+        object:
+    remote_disarm:
+      selector:
+        boolean:
+    enable_technician:
+      default: false
+      selector:
+        boolean:
+
+get_contacts:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+
+edit_contact:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+    kind:
+      required: true
+      selector:
+        select:
+          translation_key: contact_kind
+          options:
+            - email
+            - voice
+            - sms
+    number:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 99
+          mode: box
+    address:
+      required: true
+      selector:
+        text:
+
+delete_contact:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web
+    code:
+      required: true
+      selector:
+        text:
+          type: password
+    kind:
+      required: true
+      selector:
+        select:
+          translation_key: contact_kind
+          options:
+            - email
+            - voice
+            - sms
+    number:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 99
+          mode: box
+    address:
+      required: true
+      selector:
+        text:
+
+test_connection:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: elkron_it500web

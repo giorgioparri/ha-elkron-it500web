@@ -99,11 +99,29 @@ ATTR_SECTORS = "sectors"
 ATTR_INPUTS = "inputs"
 ATTR_ALLOW_OPEN = "allow_open_inputs"
 ARM_SERVICE_MODES = ["away", *ARM_MODES]
+SERVICE_GET_ENABLES = "get_enables"
+SERVICE_SET_ENABLES = "set_enables"
+SERVICE_GET_CONTACTS = "get_contacts"
+SERVICE_EDIT_CONTACT = "edit_contact"
+SERVICE_DELETE_CONTACT = "delete_contact"
+SERVICE_TEST_CONNECTION = "test_connection"
+ATTR_ENABLE_KEYS = "enable_keys"
+ATTR_DISABLE_KEYS = "disable_keys"
+ATTR_ENABLE_USERS = "enable_users"
+ATTR_DISABLE_USERS = "disable_users"
+ATTR_REMOTE_DISARM = "remote_disarm"
+ATTR_TECHNICIAN = "enable_technician"
+ATTR_KIND = "kind"  # contact kind: email, voice, sms
+ATTR_NUMBER = "number"  # contact number, unique within its kind
+ATTR_ADDRESS = "address"
 
 # Arming with inputs open (and not isolated) in the sectors to arm needs the
 # same request again within this time: the first one only lists them. A panel
 # with auto-inhibition then isolates them; one without it may raise an alarm.
 CONFIRM_OPEN_WITHIN = timedelta(seconds=30)
+# Deleting a contact needs the same request again within this time: the first
+# one sends nothing. A deleted contact can only be added back from Hi-Connect.
+CONFIRM_DELETE_WITHIN = timedelta(seconds=30)
 # Right after an input is isolated the module reports it open and in alarm for
 # up to about 1.5 s: input readings are held this long after every command.
 HOLD_INPUTS_AFTER_COMMAND = timedelta(seconds=3)

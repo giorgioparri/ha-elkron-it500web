@@ -200,6 +200,13 @@
         "vacation": "Vacation",
         "custom": "Custom"
       }
+    },
+    "contact_kind": {
+      "options": {
+        "email": "Email",
+        "voice": "Voice call",
+        "sms": "SMS"
+      }
     }
   },
   "entity": {
@@ -366,6 +373,134 @@
           "description": "The code you type on the keypad. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
         }
       }
+    },
+    "get_enables": {
+      "name": "Get enables",
+      "description": "Reads with the Master code which keys and user codes are enabled, and remote access and remote disarm. Reading sends the code, which ends a technician enable.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The Master code you type on the keypad: only the Master code can do this. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        }
+      }
+    },
+    "set_enables": {
+      "name": "Set enables",
+      "description": "Enables and disables keys and user codes, enables or disables remote disarm, and enables the technician, with the Master code. Disabling suspends a key or a code without deleting it.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The Master code you type on the keypad: only the Master code can do this. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        },
+        "enable_keys": {
+          "name": "Enable keys",
+          "description": "Key numbers to enable, for example [1, 3]. Get enables lists them."
+        },
+        "disable_keys": {
+          "name": "Disable keys",
+          "description": "Key numbers to disable: they stop working on the readers until enabled again."
+        },
+        "enable_users": {
+          "name": "Enable user codes",
+          "description": "User numbers to enable, 2 to 30 (user 1, the Master, is always enabled)."
+        },
+        "disable_users": {
+          "name": "Disable user codes",
+          "description": "User numbers to disable: their codes stop working until enabled again."
+        },
+        "remote_disarm": {
+          "name": "Remote disarm",
+          "description": "On to allow disarming from a distance (for example the telephone voice menu), off to forbid it. Leave the field out to keep it as it is. The app and the web page disarm either way."
+        },
+        "enable_technician": {
+          "name": "Enable technician",
+          "description": "Lets the technician code into the keypad menu. The panel ends it as soon as any user code or key is used, a code sent by Home Assistant included."
+        }
+      }
+    },
+    "get_contacts": {
+      "name": "Get contacts",
+      "description": "Reads with the Master code the email addresses and phone numbers the panel notifies, with their events and sectors.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The Master code you type on the keypad: only the Master code can do this. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        }
+      }
+    },
+    "edit_contact": {
+      "name": "Edit contact",
+      "description": "Changes the address or number of a contact, with the Master code. Its events and sectors stay as they are.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The Master code you type on the keypad: only the Master code can do this. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "Email, voice call or SMS: a contact is its kind and number together."
+        },
+        "number": {
+          "name": "Number",
+          "description": "The contact number within its kind, as Get contacts lists it."
+        },
+        "address": {
+          "name": "New address",
+          "description": "The new email address or phone number (digits, an optional leading +)."
+        }
+      }
+    },
+    "delete_contact": {
+      "name": "Delete contact",
+      "description": "Deletes a contact with the Master code. It cannot be undone: the contact can only be added back from Hi-Connect. The first call only says what would be deleted; the same call within 30 seconds deletes it, and only when the address matches.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        },
+        "code": {
+          "name": "User code",
+          "description": "The Master code you type on the keypad: only the Master code can do this. Sent once to the panel, never stored. An accepted code can add a \"valid code\" entry to the panel history."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "Email, voice call or SMS: a contact is its kind and number together."
+        },
+        "number": {
+          "name": "Number",
+          "description": "The contact number within its kind, as Get contacts lists it."
+        },
+        "address": {
+          "name": "Current address",
+          "description": "The address or number of the contact to delete, exactly as the panel has it: a different one deletes nothing."
+        }
+      }
+    },
+    "test_connection": {
+      "name": "Test connection",
+      "description": "Asks the module to test the internet connection and the VPN, and to send a test email to every address configured. No code needed.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Elkron IT500WEB entry to use."
+        }
+      }
     }
   },
   "exceptions": {
@@ -419,6 +554,30 @@
     },
     "code_required": {
       "message": "Enter the user code."
+    },
+    "master_code_needed": {
+      "message": "The panel accepted the code at a lower level: only the Master code can do this."
+    },
+    "unknown_enable_items": {
+      "message": "The panel has no such keys ({keys}) or users ({users})."
+    },
+    "enable_conflict": {
+      "message": "These numbers are both to enable and to disable: {numbers}."
+    },
+    "nothing_to_change": {
+      "message": "Nothing to enable or disable."
+    },
+    "contact_not_found": {
+      "message": "The panel has no contact of this kind with this number."
+    },
+    "contact_mismatch": {
+      "message": "The contact has another address: nothing deleted."
+    },
+    "invalid_address": {
+      "message": "Not a valid address for a {kind} contact."
+    },
+    "confirm_delete": {
+      "message": "Deleting the {kind} contact {number} cannot be undone. Repeat the same call within {seconds} seconds to delete it."
     }
   },
   "issues": {
