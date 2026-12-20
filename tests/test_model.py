@@ -418,6 +418,128 @@ def test_armed_sectors_of_inputs():
     assert model.armed_sectors_of(state, structure, [13, 18]) == ()
 
 
+# getenable.cgi on the real module (20 Dec 2026), key names replaced; users 2-30
+# answer with a padded "..." name, here only three of them.
+ENABLES = {
+    "keys": [
+        {"ID": 2, "NAME": "Key two", "ON": 1},
+        {"ID": 1, "NAME": "Key one", "ON": 1},
+        {"ID": 5, "NAME": "Key five", "ON": 0},
+    ],
+    "locsupp": 0,
+    "remsupp": 1,
+    "remswoff": 0,
+    "users": [
+        {"ID": 2, "NAME": "...                     ", "ON": 0},
+        {"ID": 3, "NAME": "...                     ", "ON": 1},
+        {"ID": 4, "NAME": "Cleaner", "ON": 0},
+    ],
+}
+# getcontacts.cgi on the real module, addresses replaced. Numbers repeat across types.
+CONTACTS = [
+    {
+        "data": "someone@example.com",
+        "event": ["Attivazione impianto", "Allarme intrusione"],
+        "id": 1,
+        "type": 1,
+        "zone": [],
+    },
+    {
+        "data": "3290000023",
+        "event": ["Allarme intrusione", "Guasto"],
+        "id": 1,
+        "type": 4,
+        "zone": [1, 2, 3, 4, 5, 6, 7, 8],
+    },
+    {"data": "3380000013", "event": ["Sabotaggio"], "id": 2, "type": 4, "zone": [1, 2]},
+]
+# concheck.cgi on the real module.
+CONCHECK = {
+    "checkSMPT": [{"info": "someone@example.com", "result": True}],
+    "checkVPN": {"info": "", "result": True},
+    "checkWAN": {"info": "", "result": True},
+}
+
+
+def test_parse_enables():
+    enables = model.parse_enables(ENABLES)
+    assert [k.number for k in enables.keys] == [1, 2, 5]
+    assert enables.keys[2] == model.EnableItem(5, "Key five", False)
+    assert enables.users[0] == model.EnableItem(2, "", False)
+    assert enables.users[1].enabled and enables.users[2].name == "Cleaner"
+    assert enables.remote_access and not enables.remote_disarm
+    result = enables.as_dict()
+    assert set(result) == {"keys", "users", "remote_access", "remote_disarm"}
+    assert result["keys"][0] == {"number": 1, "name": "Key one", "enabled": True}
+    assert model.parse_enables(None) == model.Enables((), (), False, False)
+
+
+def test_unknown_enable_items():
+    enables = model.parse_enables(ENABLES)
+    assert model.unknown_enable_items(enables, [1, 5], [3]) == ((), ())
+    assert model.unknown_enable_items(enables, [1, 9], [1, 4]) == ((9,), (1,))
+
+
+def test_parse_contacts():
+    contacts = model.parse_contacts(CONTACTS)
+    assert [(c.kind, c.number) for c in contacts] == [("email", 1), ("voice", 1), ("voice", 2)]
+    assert contacts[1].sectors == (1, 2, 3, 4, 5, 6, 7, 8)
+    assert contacts[0].raw == CONTACTS[0]
+    assert contacts[0].as_dict() == {
+        "kind": "email",
+        "type": 1,
+        "number": 1,
+        "address": "someone@example.com",
+        "events": ["Attivazione impianto", "Allarme intrusione"],
+        "sectors": [],
+    }
+    assert model.contact_kind(2) == "sms"
+    assert model.find_contact(contacts, "voice", 1) is contacts[1]
+    assert model.find_contact(contacts, "email", 2) is None
+    assert model.find_contact(contacts, "sms", 1) is None
+
+
+def test_same_address():
+    email, voice, _ = model.parse_contacts(CONTACTS)
+    assert email.same_address(" Someone@Example.com ")
+    assert not email.same_address("some.one@example.com")
+    assert voice.same_address("329 000 0023")
+    assert not voice.same_address("3290000024")
+
+
+def test_clean_address():
+    assert model.clean_address("email", " a.b@example.com ") == "a.b@example.com"
+    assert model.clean_address("voice", "+39 329 000 0023") == "+393290000023"
+    assert model.clean_address("sms", "<3290000023>") == "3290000023"
+    # Refused as the web page refuses them, plus non-digits in a number.
+    for kind, value in (
+        ("email", "a+b@example.com"),
+        ("email", "no-at-sign"),
+        ("email", "a@example.c"),
+        ("voice", "329-000"),
+        ("voice", "1" * 28),
+        ("sms", ""),
+    ):
+        try:
+            model.clean_address(kind, value)
+        except ValueError:
+            continue
+        raise AssertionError(f"{kind} {value!r} accepted")
+    assert model.clean_address("voice", "+" + "1" * 27) == "+" + "1" * 27
+
+
+def test_parse_connection_test():
+    result = model.parse_connection_test(CONCHECK)
+    assert result == model.ConnectionTest(True, True, (("someone@example.com", True),))
+    assert result.as_dict() == {
+        "internet": True,
+        "vpn": True,
+        "emails": [{"address": "someone@example.com", "sent": True}],
+    }
+    failed = model.parse_connection_test({"checkWAN": {"result": False}, "checkSMPT": []})
+    assert failed == model.ConnectionTest(False, False, ())
+
+
 def main():
     tests = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
     failed = 0
