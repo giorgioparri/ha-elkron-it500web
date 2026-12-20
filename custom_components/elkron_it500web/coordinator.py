@@ -548,9 +548,8 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
         enable_users: Iterable[int] = (),
         disable_users: Iterable[int] = (),
         remote_disarm: bool | None = None,
-        technician: bool = False,
     ) -> dict[str, Any]:
-        """Enable and disable keys, user codes, remote disarm; enable the technician."""
+        """Enable and disable keys and user codes, allow or forbid remote disarm."""
         keys_on, keys_off = set(enable_keys), set(disable_keys)
         users_on, users_off = set(enable_users), set(disable_users)
         both = sorted(keys_on & keys_off) + sorted(users_on & users_off)
@@ -560,9 +559,7 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
                 translation_key="enable_conflict",
                 translation_placeholders={"numbers": ", ".join(map(str, both))},
             )
-        if not (keys_on or keys_off or users_on or users_off or technician) and (
-            remote_disarm is None
-        ):
+        if not (keys_on or keys_off or users_on or users_off) and remote_disarm is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="nothing_to_change"
             )
@@ -574,10 +571,13 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
                 enable_users=users_on,
                 disable_users=users_off,
                 remote_disarm=remote_disarm,
-                technician=technician,
             )
         )
         return enables.as_dict()
+
+    async def async_enable_technician(self, code: str) -> None:
+        """Let the technician code into the keypad menu, until any code or key is used."""
+        await self._with_code(lambda: self.client.set_enables(code, technician=True))
 
     async def async_get_contacts(self, code: str) -> dict[str, Any]:
         contacts = await self._with_code(lambda: self.client.read_contacts(code))

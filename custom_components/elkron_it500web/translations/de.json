@@ -207,6 +207,12 @@
         "voice": "Sprachanruf",
         "sms": "SMS"
       }
+    },
+    "remote_disarm": {
+      "options": {
+        "allow": "Erlauben",
+        "forbid": "Verbieten"
+      }
     }
   },
   "entity": {
@@ -390,7 +396,7 @@
     },
     "set_enables": {
       "name": "Freigaben setzen",
-      "description": "Gibt Schlüssel und Benutzercodes frei oder sperrt sie, erlaubt oder verbietet die Fernabschaltung und gibt den Techniker frei, mit dem Master-Code. Sperren setzt einen Schlüssel oder Code aus, ohne ihn zu löschen.",
+      "description": "Gibt Schlüssel und Benutzercodes frei oder sperrt sie und erlaubt oder verbietet die Fernabschaltung, mit dem Master-Code. Sperren setzt einen Schlüssel oder Code aus, ohne ihn zu löschen.",
       "fields": {
         "config_entry_id": {
           "name": "Integrationseintrag",
@@ -418,11 +424,21 @@
         },
         "remote_disarm": {
           "name": "Fernabschaltung",
-          "description": "Ein, um die Abschaltung aus der Ferne zu erlauben (zum Beispiel über das telefonische Sprachmenü), aus, um sie zu verbieten. Lassen Sie das Feld weg, um sie unverändert zu lassen. App und Webseite schalten in jedem Fall ab."
+          "description": "Die Abschaltung aus der Ferne erlauben oder verbieten (zum Beispiel über das telefonische Sprachmenü). Lassen Sie das Feld unmarkiert, um sie unverändert zu lassen. App und Webseite schalten in jedem Fall ab."
+        }
+      }
+    },
+    "enable_technician": {
+      "name": "Techniker freigeben",
+      "description": "Lässt den Techniker-Code ins Menü des Bedienteils, mit dem Master-Code. Die Zentrale beendet das, sobald ein Benutzercode oder Schlüssel verwendet wird, auch ein von Home Assistant gesendeter Code.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
         },
-        "enable_technician": {
-          "name": "Techniker freigeben",
-          "description": "Lässt den Techniker-Code ins Menü des Bedienteils. Die Zentrale beendet das, sobald ein Benutzercode oder Schlüssel verwendet wird, auch ein von Home Assistant gesendeter Code."
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Master-Code, den Sie am Bedienteil eingeben: Nur der Master-Code kann das. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
         }
       }
     },

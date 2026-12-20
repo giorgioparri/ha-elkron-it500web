@@ -207,6 +207,12 @@
         "voice": "Chiamata vocale",
         "sms": "SMS"
       }
+    },
+    "remote_disarm": {
+      "options": {
+        "allow": "Consenti",
+        "forbid": "Vieta"
+      }
     }
   },
   "entity": {
@@ -390,7 +396,7 @@
     },
     "set_enables": {
       "name": "Imposta abilitazioni",
-      "description": "Abilita e disabilita chiavi e codici utente, abilita o disabilita la disattivazione da remoto e abilita il tecnico, con il codice Master. Disabilitare sospende una chiave o un codice senza cancellarlo.",
+      "description": "Abilita e disabilita chiavi e codici utente, e consente o vieta la disattivazione da remoto, con il codice Master. Disabilitare sospende una chiave o un codice senza cancellarlo.",
       "fields": {
         "config_entry_id": {
           "name": "Voce dell'integrazione",
@@ -418,11 +424,21 @@
         },
         "remote_disarm": {
           "name": "Disattivazione da remoto",
-          "description": "Attivo per permettere il disinserimento a distanza (per esempio dal menu vocale telefonico), spento per vietarlo. Lascia fuori il campo per non cambiarlo. App e pagina web disinseriscono in ogni caso."
+          "description": "Consenti o vieta il disinserimento a distanza (per esempio dal menu vocale telefonico). Lascia il campo senza spunta per non cambiarlo. App e pagina web disinseriscono in ogni caso."
+        }
+      }
+    },
+    "enable_technician": {
+      "name": "Abilita tecnico",
+      "description": "Permette al codice tecnico di entrare nel menu da tastiera, con il codice Master. La centrale lo revoca appena si usa un qualsiasi codice utente o una chiave, compreso un codice inviato da Home Assistant.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Voce dell'integrazione",
+          "description": "La voce Elkron IT500WEB da usare."
         },
-        "enable_technician": {
-          "name": "Abilita tecnico",
-          "description": "Permette al codice tecnico di entrare nel menu da tastiera. La centrale lo revoca appena si usa un qualsiasi codice utente o una chiave, compreso un codice inviato da Home Assistant."
+        "code": {
+          "name": "Codice utente",
+          "description": "Il codice Master che digiti sulla tastiera: solo il codice Master può farlo. Inviato una volta alla centrale, mai salvato. Un codice accettato può aggiungere una voce \"codice valido\" allo storico della centrale."
         }
       }
     },

@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Actions **Get enables** and **Set enables**, with the Master code: enable and disable keys and user codes, allow or forbid remote disarm, and enable the technician (until the next code or key is used, one sent by Home Assistant included).
+- Actions **Get enables** and **Set enables**, with the Master code: enable and disable keys and user codes, allow or forbid remote disarm.
+- Action **Enable technician**, with the Master code: lets the technician code into the keypad menu until the next code or key is used, one sent by Home Assistant included.
 - Actions **Get contacts** and **Edit contact**, with the Master code: read the email addresses and phone numbers the panel notifies, and change one; its events and sectors stay as they are.
 - Action **Delete contact**, with the Master code. It cannot be undone, so the first call only says what would be deleted, the same call within 30 seconds deletes it, and only when the address given is the contact's current one.
 - Action **Test connection**: the module tests internet and VPN and sends a test email to every address. No code needed; no button, so a tap sends no emails.
