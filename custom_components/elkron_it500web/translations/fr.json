@@ -200,6 +200,13 @@
         "vacation": "Vacances",
         "custom": "Personnalisé"
       }
+    },
+    "contact_kind": {
+      "options": {
+        "email": "E-mail",
+        "voice": "Appel vocal",
+        "sms": "SMS"
+      }
     }
   },
   "entity": {
@@ -366,6 +373,134 @@
           "description": "Le code que vous tapez au clavier. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
         }
       }
+    },
+    "get_enables": {
+      "name": "Lire les autorisations",
+      "description": "Lit avec le code Maître les badges et codes utilisateur autorisés, ainsi que l'accès à distance et la désactivation à distance. La lecture envoie le code, ce qui met fin à une autorisation du technicien.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code Maître que vous tapez sur le clavier : seul le code Maître peut le faire. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        }
+      }
+    },
+    "set_enables": {
+      "name": "Définir les autorisations",
+      "description": "Autorise et interdit des badges et des codes utilisateur, autorise ou interdit la désactivation à distance et autorise le technicien, avec le code Maître. Interdire suspend un badge ou un code sans le supprimer.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code Maître que vous tapez sur le clavier : seul le code Maître peut le faire. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        },
+        "enable_keys": {
+          "name": "Autoriser des badges",
+          "description": "Numéros des badges à autoriser, par exemple [1, 3]. Lire les autorisations les liste."
+        },
+        "disable_keys": {
+          "name": "Interdire des badges",
+          "description": "Numéros des badges à interdire : ils ne fonctionnent plus sur les lecteurs jusqu'à nouvelle autorisation."
+        },
+        "enable_users": {
+          "name": "Autoriser des codes utilisateur",
+          "description": "Numéros des utilisateurs à autoriser, de 2 à 30 (l'utilisateur 1, le Maître, est toujours autorisé)."
+        },
+        "disable_users": {
+          "name": "Interdire des codes utilisateur",
+          "description": "Numéros des utilisateurs à interdire : leurs codes ne fonctionnent plus jusqu'à nouvelle autorisation."
+        },
+        "remote_disarm": {
+          "name": "Désactivation à distance",
+          "description": "Activé pour permettre la désactivation à distance (par exemple le menu vocal téléphonique), désactivé pour l'interdire. Laissez le champ de côté pour ne pas le changer. L'application et la page web désactivent dans tous les cas."
+        },
+        "enable_technician": {
+          "name": "Autoriser le technicien",
+          "description": "Permet au code technicien d'entrer dans le menu du clavier. La centrale y met fin dès qu'un code utilisateur ou un badge est utilisé, y compris un code envoyé par Home Assistant."
+        }
+      }
+    },
+    "get_contacts": {
+      "name": "Lire les contacts",
+      "description": "Lit avec le code Maître les adresses e-mail et les numéros de téléphone que la centrale prévient, avec leurs événements et secteurs.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code Maître que vous tapez sur le clavier : seul le code Maître peut le faire. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        }
+      }
+    },
+    "edit_contact": {
+      "name": "Modifier un contact",
+      "description": "Change l'adresse ou le numéro d'un contact, avec le code Maître. Ses événements et secteurs restent inchangés.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code Maître que vous tapez sur le clavier : seul le code Maître peut le faire. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        },
+        "kind": {
+          "name": "Type",
+          "description": "E-mail, appel vocal ou SMS : un contact est son type et son numéro ensemble."
+        },
+        "number": {
+          "name": "Numéro",
+          "description": "Le numéro du contact dans son type, tel que Lire les contacts le liste."
+        },
+        "address": {
+          "name": "Nouvelle adresse",
+          "description": "La nouvelle adresse e-mail ou le nouveau numéro de téléphone (chiffres, un + initial facultatif)."
+        }
+      }
+    },
+    "delete_contact": {
+      "name": "Supprimer un contact",
+      "description": "Supprime un contact avec le code Maître. Irréversible : le contact ne peut être rajouté que depuis Hi-Connect. Le premier appel indique seulement ce qui serait supprimé ; le même appel dans les 30 secondes le supprime, et seulement si l'adresse correspond.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        },
+        "code": {
+          "name": "Code utilisateur",
+          "description": "Le code Maître que vous tapez sur le clavier : seul le code Maître peut le faire. Envoyé une fois à la centrale, jamais enregistré. Un code accepté peut ajouter une entrée « code valide » à l'historique de la centrale."
+        },
+        "kind": {
+          "name": "Type",
+          "description": "E-mail, appel vocal ou SMS : un contact est son type et son numéro ensemble."
+        },
+        "number": {
+          "name": "Numéro",
+          "description": "Le numéro du contact dans son type, tel que Lire les contacts le liste."
+        },
+        "address": {
+          "name": "Adresse actuelle",
+          "description": "L'adresse ou le numéro du contact à supprimer, exactement comme la centrale l'a : une autre ne supprime rien."
+        }
+      }
+    },
+    "test_connection": {
+      "name": "Tester la connexion",
+      "description": "Demande au module de tester la connexion internet et le VPN, et d'envoyer un e-mail de test à chaque adresse configurée. Aucun code nécessaire.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrée de l'intégration",
+          "description": "L'entrée Elkron IT500WEB à utiliser."
+        }
+      }
     }
   },
   "exceptions": {
@@ -419,6 +554,30 @@
     },
     "code_required": {
       "message": "Saisissez le code utilisateur."
+    },
+    "master_code_needed": {
+      "message": "La centrale a accepté le code à un niveau inférieur : seul le code Maître peut le faire."
+    },
+    "unknown_enable_items": {
+      "message": "La centrale n'a pas ces badges ({keys}) ou ces utilisateurs ({users})."
+    },
+    "enable_conflict": {
+      "message": "Ces numéros sont à la fois à autoriser et à interdire : {numbers}."
+    },
+    "nothing_to_change": {
+      "message": "Rien à autoriser ou à interdire."
+    },
+    "contact_not_found": {
+      "message": "La centrale n'a pas de contact de ce type avec ce numéro."
+    },
+    "contact_mismatch": {
+      "message": "Le contact a une autre adresse : rien n'a été supprimé."
+    },
+    "invalid_address": {
+      "message": "Adresse non valide pour un contact {kind}."
+    },
+    "confirm_delete": {
+      "message": "La suppression du contact {kind} {number} est irréversible. Répétez le même appel dans les {seconds} secondes pour le supprimer."
     }
   },
   "issues": {

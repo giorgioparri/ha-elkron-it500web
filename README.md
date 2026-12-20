@@ -20,6 +20,8 @@ A Home Assistant integration for **Elkron MP500** alarm panels fitted with the *
 - Alarm memory, tamper and fault sensors, read from the lists the panel keeps.
 - An event entity that fires on every new alarm, tamper or fault, ready for automations.
 - With the user code, typed each time and never stored: read and set the panel clock, and read the panel's event history.
+- With the Master code: enable and disable keys, user codes and remote disarm, enable the technician, edit and delete the email addresses and phone numbers the panel notifies.
+- A connection test of the module: internet, VPN and a test email to every address.
 
 > [!NOTE]
 > This is an unofficial project. It is not affiliated with, endorsed or supported by Elkron or Urmet. Elkron, Urmet and Hi-Connect are trademarks of their respective owners.
@@ -34,6 +36,7 @@ A Home Assistant integration for **Elkron MP500** alarm panels fitted with the *
 - [Entities](#entities)
 - [Arming and isolation](#arming-and-isolation)
 - [Actions with the user code](#actions-with-the-user-code)
+- [Enables, contacts and connection test](#enables-contacts-and-connection-test)
 - [Automation example](#automation-example)
 - [Known limitations](#known-limitations)
 - [Troubleshooting](#troubleshooting)
@@ -247,6 +250,68 @@ Actions for scripts and automations:
 
 `arm` takes `config_entry_id` and `code`; the input actions take `inputs` and `code`. Disarming in automations uses the standard `alarm_control_panel.alarm_disarm`.
 
+**Example scripts.** The input sensors have no isolation control of their own. These two scripts add one each to **Settings → Automations & scenes → Scripts**: run them from there or from a dashboard button, pick the inputs, type the code. Add them to `scripts.yaml`, or paste each one in YAML mode in a new script.
+
+```yaml
+isolate_alarm_inputs:
+  alias: Isolate alarm inputs
+  # Keep no trace of the runs: a trace would record the code.
+  trace:
+    stored_traces: 0
+  icon: mdi:shield-off-outline
+  fields:
+    inputs:
+      name: Inputs
+      required: true
+      selector:
+        entity:
+          filter:
+            integration: elkron_it500web
+            domain: binary_sensor
+          multiple: true
+    code:
+      name: User code
+      required: true
+      selector:
+        text:
+          type: password
+  sequence:
+    - action: elkron_it500web.exclude_inputs
+      data:
+        inputs: "{{ inputs }}"
+        code: "{{ code }}"
+
+bring_alarm_inputs_back:
+  alias: Bring alarm inputs back
+  # Keep no trace of the runs: a trace would record the code.
+  trace:
+    stored_traces: 0
+  icon: mdi:shield-check-outline
+  fields:
+    inputs:
+      name: Inputs
+      required: true
+      selector:
+        entity:
+          filter:
+            integration: elkron_it500web
+            domain: binary_sensor
+          multiple: true
+    code:
+      name: User code
+      required: true
+      selector:
+        text:
+          type: password
+  sequence:
+    - action: elkron_it500web.include_inputs
+      data:
+        inputs: "{{ inputs }}"
+        code: "{{ code }}"
+```
+
+The selector also offers the sector sensors and the diagnostic sensors of the integration: choosing one of them makes the action fail with a message, and nothing is sent. `stored_traces: 0` matters: Home Assistant keeps a trace of every script run with its fields, the code included, and saves it to disk; with it, no trace is kept. Any script of yours that takes the code as a field needs the same line.
+
 ## Actions with the user code
 
 The panel clock and the event history are only served after the **user code** is typed, as on the module's web page: the same code you type on the keypad (the Master code on most installations). The integration asks for it in each action and **never stores it**: it is sent once to the module, the operation runs, then Home Assistant logs out and reconnects without it, so it never stays connected at that level.
@@ -266,10 +331,39 @@ Good to know:
 - **Persistent mode**: during an action the states pause for a couple of seconds while Home Assistant reconnects.
 - **Home Assistant's own debug log shows it.** With `homeassistant.core` at debug level, Home Assistant logs the data of every action call, codes included, for every integration. The integration's own log never contains the code.
 - **A code written in a script or automation is stored there.** The integration keeps none, but Home Assistant keeps whatever you put in your own YAML.
+- **Script traces record the code.** A script that takes the code as a field keeps it in its traces unless it sets `trace: stored_traces: 0`, as the [example scripts](#arming-and-isolation) do.
 - **Developer tools remember the code.** The Actions page keeps in the browser what you last typed for each action, the code included. Clear the field after use, or use the repair below.
 - **The panel follows daylight saving time by itself** when the installer enabled it. After a reset it believes it is summer, so right after a clock write in winter it moves its clock back by an hour (forward in the opposite case). The synchronisation reads the clock back and, when it moved, writes it once more. From the keypad or the web page, set the time twice.
 
 **Wrong panel clock.** When a reading finds the panel clock more than 5 minutes away from Home Assistant's, a repair appears in **Settings → System → Repairs**. Opening it asks for the user code and sets the panel clock; the repair goes away once the clock is right. The panel loses its time when both mains and battery are disconnected. While the clock is wrong, the history period is counted from the wrong date: recent events show up only with a long period (365 days).
+
+## Enables, contacts and connection test
+
+The module's web page has two more pages behind the **Master code**: the enables and the contacts. These actions do what those pages do. The code is handled as for every action above: asked each time, sent once, never stored. A user code other than the Master's is refused before anything is read or changed.
+
+| Action | What it does |
+|---|---|
+| `elkron_it500web.get_enables` | Returns the keys and the user codes 2–30 with `number`, `name` and `enabled`, plus `remote_access` and `remote_disarm`. |
+| `elkron_it500web.set_enables` | Enables and disables keys (`enable_keys`, `disable_keys`) and user codes (`enable_users`, `disable_users`), lists of numbers; `remote_disarm: true` or `false` (leave it out to keep it); `enable_technician: true`. Optional response: the enables read back. |
+| `elkron_it500web.get_contacts` | Returns the email addresses and phone numbers the panel notifies, each with `kind` (`email`, `voice`, `sms`), `number`, `address`, `events` (in the module's language) and `sectors`. |
+| `elkron_it500web.edit_contact` | Changes the `address` of the contact given by `kind` and `number`. Its events and sectors stay as they are. Optional response: the contact read back. |
+| `elkron_it500web.delete_contact` | Deletes the contact given by `kind`, `number` and its current `address`. See below. |
+| `elkron_it500web.test_connection` | Tests the internet connection and the VPN, and sends a test email to every address. No code. Optional response: `internet`, `vpn`, `emails` (`address`, `sent`). |
+
+What each enable does, according to the panel's user manual and to tests on a real panel:
+
+- **Keys and user codes.** A disabled key stops working on the readers, a disabled user code stops working on the keypads, until enabled again: disabling suspends, it does not delete. User 1 is the Master and is always enabled, so the list starts at 2. Unused user slots are listed too, disabled and unnamed.
+- **Remote disarm** allows disarming from a distance, for example from the telephone voice menu of the GSM module. On the tested panel the Elkron app and the web page disarm with the code either way.
+- **Technician.** Lets the technician code into the keypad menu, for maintenance. The panel revokes it by itself as soon as any user code or key is used, **a code sent by Home Assistant included**: reading the enables afterwards ends it, so it is never listed.
+- **Remote access** (installer remote maintenance) is listed by `get_enables` but cannot be changed here: switching it off on the tested panel changed how the Elkron app signs in, and did not stop it.
+
+Adding keys, users, contacts or schedules is not possible from the web page, so not from here either: that takes Hi-Connect.
+
+**Deleting a contact cannot be undone** from the web page or from here: a deleted contact can only be added back with Hi-Connect. So `delete_contact` asks for two things. The first call sends nothing and answers with what would be deleted; **the same call within 30 seconds** deletes it. And the panel deletes it only when the `address` given is the one it has: a wrong number deletes nothing. The numbers come from `get_contacts`; they repeat across kinds, so a contact is its kind and number together.
+
+**The connection test sends real emails**, one to each configured address, with no confirmation, as the web page does: it is an action only, with no button, so that a tap does not send them. The module answers in about a second; it waits longer when the mail server is slow to answer.
+
+The panel history records the enabling and disabling of keys and user codes, and the technician enable as a user enable of "Utente 0 - TECNICO"; remote disarm, contact changes and the connection test leave no entry.
 
 ## Automation example
 
@@ -305,6 +399,7 @@ Remove the condition, or change it to `'tamper'` or `'fault'`, to be notified of
 - **Entries present at startup fire no event.** When Home Assistant starts, the entries already in the panel's lists are taken as known: the Alarm memory, Tamper and Fault sensors report them, but the Panel event does not fire for them.
 - **`panel_time` comes from the panel clock**, which may be wrong: the panel goes back to a factory date when both mains and battery are disconnected. Use the time of the Home Assistant event when the exact moment matters, and [set the clock](#actions-with-the-user-code) when it is wrong.
 - **Descriptions are in the module's language.** The `description` fields come from the module as they are, in the language set on the IT500WEB.
+- **Adding is for Hi-Connect.** Keys, users, contacts and schedules can be enabled, disabled, edited or deleted here as on the web page, but not added.
 - **Interface languages.** The setup pages and entity names are translated into English, French, German and Italian. Home Assistant falls back to English for any other language.
 
 ## Troubleshooting
@@ -347,6 +442,14 @@ The sectors to arm have open inputs that are not isolated, listed in the message
 ### "The panel refused the command"
 
 The panel answered no to an arming, disarming or isolation. Check the keypad for a reason (an alarm in progress, a fault, the installer's programming) and try again.
+
+### "Only the Master code can do this"
+
+The enables and the contacts are served only at the Master code's level. Another user code is accepted by the panel but not enough: use the Master code.
+
+### "Repeat the same call to delete it"
+
+Deleting a contact always needs the same call twice within 30 seconds (see [Enables, contacts and connection test](#enables-contacts-and-connection-test)). The first call has sent nothing.
 
 ### User code refused
 

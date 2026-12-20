@@ -6,15 +6,17 @@ the app or the web page can log in.
 Polling: one short session per update, held for the session duration; the
 module is free in between. The interval is at least three times the duration.
 
-Operations with the user code (clock, history, arming, isolation) run
-through the client's with_code(), which leaves the session afterwards: in
-persistent mode the next update reopens it at the base level.
+Operations with the user code (clock, history, arming, isolation, enables,
+contacts) run through the client's with_code(), which leaves the session
+afterwards: in persistent mode the next update reopens it at the base level.
+The connection test needs no code and runs in the session as it is.
 
 After a command the coordinator holds the input readings for a few seconds
 (the module reports freshly isolated inputs as open and in alarm for a
 moment) and reports arming or disarming until the armed sectors show the
-change. Arming with open inputs needs the same request twice: the first one
-only lists them.
+change. Arming with open inputs, and deleting a contact, need the same
+request twice: the first one only lists the open inputs, or says what would
+be deleted, and sends nothing.
 """
 
 from __future__ import annotations
@@ -41,13 +43,17 @@ from .api import (
     AccessDenied,
     CannotConnect,
     CommandRefused,
+    ContactMismatch,
+    ContactNotFound,
     InvalidAuth,
     InvalidCode,
     It500WebClient,
     It500WebError,
+    LevelTooLow,
     NotReady,
     PanelBusy,
     SessionLost,
+    UnknownEnableItems,
 )
 from .const import (
     ARM_MODES,
@@ -58,6 +64,7 @@ from .const import (
     CONF_MODE,
     CONF_SECTORS,
     CONF_SESSION_DURATION,
+    CONFIRM_DELETE_WITHIN,
     CONFIRM_OPEN_WITHIN,
     DEFAULT_MODE,
     DEFAULT_SCAN_INTERVAL,
@@ -84,6 +91,7 @@ from .model import (
     PlantStructure,
     WouldDisarmError,
     armed_sectors_of,
+    clean_address,
     not_excludable,
     open_inputs,
     sectors_to_arm,
@@ -143,6 +151,8 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
         # Sectors of an arming refused for open inputs, and until when the same
         # request counts as the confirmation.
         self._confirm: tuple[frozenset[int], datetime] | None = None
+        # Contact of a deletion asked once, and until when the same request deletes it.
+        self._confirm_delete: tuple[tuple[str, int, str], datetime] | None = None
 
     @property
     def released(self) -> bool:
@@ -270,8 +280,14 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
             self._last_keep_alive = now
         return await self.client.read_open_states(self.structure)
 
-    async def _with_code[T](self, operation: Callable[[], Awaitable[T]]) -> T:
-        """Run a client operation that sends the user code; errors for the user."""
+    async def _with_code[T](
+        self, operation: Callable[[], Awaitable[T]], *, leaves_session: bool = True
+    ) -> T:
+        """Run a client operation that sends the user code; errors for the user.
+
+        leaves_session: False for an operation without code, which keeps the
+        open session as it is.
+        """
         try:
             return await operation()
         except InvalidCode as err:
@@ -284,9 +300,30 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="invalid_code"
             ) from err
+        except LevelTooLow as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="master_code_needed"
+            ) from err
         except AccessDenied as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="access_denied"
+            ) from err
+        except UnknownEnableItems as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_enable_items",
+                translation_placeholders={
+                    "keys": ", ".join(map(str, err.keys)) or "-",
+                    "users": ", ".join(map(str, err.users)) or "-",
+                },
+            ) from err
+        except ContactNotFound as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="contact_not_found"
+            ) from err
+        except ContactMismatch as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="contact_mismatch"
             ) from err
         except PanelBusy as err:
             raise HomeAssistantError(
@@ -307,7 +344,7 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
                 translation_placeholders={"error": str(err)},
             ) from err
         finally:
-            if self.persistent:
+            if self.persistent and leaves_session:
                 # with_code() left the open session: reopen it at the base level now.
                 self._next_connect = None
                 await self.async_request_refresh()
@@ -497,6 +534,107 @@ class ElkronCoordinator(DataUpdateCoordinator[PanelState]):
         clock, entries = result
         self._set_clock(clock)
         return {**self.clock_info(), "entries": [entry.as_dict() for entry in entries]}
+
+    async def async_get_enables(self, code: str) -> dict[str, Any]:
+        enables = await self._with_code(lambda: self.client.read_enables(code))
+        return enables.as_dict()
+
+    async def async_set_enables(
+        self,
+        code: str,
+        *,
+        enable_keys: Iterable[int] = (),
+        disable_keys: Iterable[int] = (),
+        enable_users: Iterable[int] = (),
+        disable_users: Iterable[int] = (),
+        remote_disarm: bool | None = None,
+        technician: bool = False,
+    ) -> dict[str, Any]:
+        """Enable and disable keys, user codes, remote disarm; enable the technician."""
+        keys_on, keys_off = set(enable_keys), set(disable_keys)
+        users_on, users_off = set(enable_users), set(disable_users)
+        both = sorted(keys_on & keys_off) + sorted(users_on & users_off)
+        if both:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="enable_conflict",
+                translation_placeholders={"numbers": ", ".join(map(str, both))},
+            )
+        if not (keys_on or keys_off or users_on or users_off or technician) and (
+            remote_disarm is None
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="nothing_to_change"
+            )
+        enables = await self._with_code(
+            lambda: self.client.set_enables(
+                code,
+                enable_keys=keys_on,
+                disable_keys=keys_off,
+                enable_users=users_on,
+                disable_users=users_off,
+                remote_disarm=remote_disarm,
+                technician=technician,
+            )
+        )
+        return enables.as_dict()
+
+    async def async_get_contacts(self, code: str) -> dict[str, Any]:
+        contacts = await self._with_code(lambda: self.client.read_contacts(code))
+        return {"contacts": [contact.as_dict() for contact in contacts]}
+
+    def _check_address(self, kind: str, address: str) -> None:
+        try:
+            clean_address(kind, address)
+        except ValueError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_address",
+                translation_placeholders={"kind": kind},
+            ) from err
+
+    async def async_edit_contact(
+        self, code: str, kind: str, number: int, address: str
+    ) -> dict[str, Any]:
+        """Change the address of a contact; it keeps its events and sectors."""
+        self._check_address(kind, address)
+        contact = await self._with_code(
+            lambda: self.client.edit_contact(code, kind, number, address)
+        )
+        return {"contact": contact.as_dict()}
+
+    async def async_delete_contact(
+        self, code: str, kind: str, number: int, address: str
+    ) -> dict[str, Any]:
+        """Delete a contact: the same request twice within the confirmation time.
+
+        The first one sends nothing. The panel then deletes the contact only when
+        its address is the one given.
+        """
+        key = (kind, number, address.strip().lower().replace(" ", ""))
+        now = dt_util.utcnow()
+        pending = self._confirm_delete
+        if pending is None or pending[0] != key or now >= pending[1]:
+            self._confirm_delete = (key, now + CONFIRM_DELETE_WITHIN)
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="confirm_delete",
+                translation_placeholders={
+                    "kind": kind,
+                    "number": str(number),
+                    "seconds": str(int(CONFIRM_DELETE_WITHIN.total_seconds())),
+                },
+            )
+        self._confirm_delete = None
+        contact = await self._with_code(
+            lambda: self.client.delete_contact(code, kind, number, address)
+        )
+        return {"deleted": contact.as_dict()}
+
+    async def async_test_connection(self) -> dict[str, Any]:
+        """Internet, VPN and a test email to every address; no code needed."""
+        result = await self._with_code(self.client.test_connection, leaves_session=False)
+        return result.as_dict()
 
     def restore_clock(self, clock: datetime | None, offset: int | None) -> None:
         """Values the sensors kept across a restart, until the next reading."""

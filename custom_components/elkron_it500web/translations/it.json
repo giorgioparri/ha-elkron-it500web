@@ -200,6 +200,13 @@
         "vacation": "Vacanza",
         "custom": "Personalizzato"
       }
+    },
+    "contact_kind": {
+      "options": {
+        "email": "Email",
+        "voice": "Chiamata vocale",
+        "sms": "SMS"
+      }
     }
   },
   "entity": {
@@ -366,6 +373,134 @@
           "description": "Il codice che usi sulla tastiera. Viene inviato una volta alla centrale e mai salvato. Ogni codice accettato può aggiungere una voce \"Codice valido\" allo storico della centrale."
         }
       }
+    },
+    "get_enables": {
+      "name": "Leggi abilitazioni",
+      "description": "Legge con il codice Master quali chiavi e codici utente sono abilitati, e accesso remoto e disattivazione da remoto. La lettura invia il codice, che chiude un'abilitazione del tecnico.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Voce dell'integrazione",
+          "description": "La voce Elkron IT500WEB da usare."
+        },
+        "code": {
+          "name": "Codice utente",
+          "description": "Il codice Master che digiti sulla tastiera: solo il codice Master può farlo. Inviato una volta alla centrale, mai salvato. Un codice accettato può aggiungere una voce \"codice valido\" allo storico della centrale."
+        }
+      }
+    },
+    "set_enables": {
+      "name": "Imposta abilitazioni",
+      "description": "Abilita e disabilita chiavi e codici utente, abilita o disabilita la disattivazione da remoto e abilita il tecnico, con il codice Master. Disabilitare sospende una chiave o un codice senza cancellarlo.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Voce dell'integrazione",
+          "description": "La voce Elkron IT500WEB da usare."
+        },
+        "code": {
+          "name": "Codice utente",
+          "description": "Il codice Master che digiti sulla tastiera: solo il codice Master può farlo. Inviato una volta alla centrale, mai salvato. Un codice accettato può aggiungere una voce \"codice valido\" allo storico della centrale."
+        },
+        "enable_keys": {
+          "name": "Abilita chiavi",
+          "description": "Numeri delle chiavi da abilitare, per esempio [1, 3]. Leggi abilitazioni li elenca."
+        },
+        "disable_keys": {
+          "name": "Disabilita chiavi",
+          "description": "Numeri delle chiavi da disabilitare: smettono di funzionare sui lettori finché non le riabiliti."
+        },
+        "enable_users": {
+          "name": "Abilita codici utente",
+          "description": "Numeri degli utenti da abilitare, da 2 a 30 (l'utente 1, il Master, è sempre abilitato)."
+        },
+        "disable_users": {
+          "name": "Disabilita codici utente",
+          "description": "Numeri degli utenti da disabilitare: i loro codici smettono di funzionare finché non li riabiliti."
+        },
+        "remote_disarm": {
+          "name": "Disattivazione da remoto",
+          "description": "Attivo per permettere il disinserimento a distanza (per esempio dal menu vocale telefonico), spento per vietarlo. Lascia fuori il campo per non cambiarlo. App e pagina web disinseriscono in ogni caso."
+        },
+        "enable_technician": {
+          "name": "Abilita tecnico",
+          "description": "Permette al codice tecnico di entrare nel menu da tastiera. La centrale lo revoca appena si usa un qualsiasi codice utente o una chiave, compreso un codice inviato da Home Assistant."
+        }
+      }
+    },
+    "get_contacts": {
+      "name": "Leggi recapiti",
+      "description": "Legge con il codice Master gli indirizzi email e i numeri di telefono che la centrale avvisa, con i loro eventi e settori.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Voce dell'integrazione",
+          "description": "La voce Elkron IT500WEB da usare."
+        },
+        "code": {
+          "name": "Codice utente",
+          "description": "Il codice Master che digiti sulla tastiera: solo il codice Master può farlo. Inviato una volta alla centrale, mai salvato. Un codice accettato può aggiungere una voce \"codice valido\" allo storico della centrale."
+        }
+      }
+    },
+    "edit_contact": {
+      "name": "Modifica recapito",
+      "description": "Cambia l'indirizzo o il numero di un recapito, con il codice Master. Eventi e settori restano com'erano.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Voce dell'integrazione",
+          "description": "La voce Elkron IT500WEB da usare."
+        },
+        "code": {
+          "name": "Codice utente",
+          "description": "Il codice Master che digiti sulla tastiera: solo il codice Master può farlo. Inviato una volta alla centrale, mai salvato. Un codice accettato può aggiungere una voce \"codice valido\" allo storico della centrale."
+        },
+        "kind": {
+          "name": "Tipo",
+          "description": "Email, chiamata vocale o SMS: un recapito è il suo tipo insieme al suo numero."
+        },
+        "number": {
+          "name": "Numero",
+          "description": "Il numero del recapito nel suo tipo, come lo elenca Leggi recapiti."
+        },
+        "address": {
+          "name": "Nuovo indirizzo",
+          "description": "Il nuovo indirizzo email o numero di telefono (cifre, con un + iniziale facoltativo)."
+        }
+      }
+    },
+    "delete_contact": {
+      "name": "Elimina recapito",
+      "description": "Elimina un recapito con il codice Master. Non si annulla: il recapito si può aggiungere di nuovo solo da Hi-Connect. La prima chiamata dice solo cosa verrebbe eliminato; la stessa chiamata entro 30 secondi lo elimina, e solo se l'indirizzo corrisponde.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Voce dell'integrazione",
+          "description": "La voce Elkron IT500WEB da usare."
+        },
+        "code": {
+          "name": "Codice utente",
+          "description": "Il codice Master che digiti sulla tastiera: solo il codice Master può farlo. Inviato una volta alla centrale, mai salvato. Un codice accettato può aggiungere una voce \"codice valido\" allo storico della centrale."
+        },
+        "kind": {
+          "name": "Tipo",
+          "description": "Email, chiamata vocale o SMS: un recapito è il suo tipo insieme al suo numero."
+        },
+        "number": {
+          "name": "Numero",
+          "description": "Il numero del recapito nel suo tipo, come lo elenca Leggi recapiti."
+        },
+        "address": {
+          "name": "Indirizzo attuale",
+          "description": "L'indirizzo o il numero del recapito da eliminare, esattamente come lo ha la centrale: uno diverso non elimina niente."
+        }
+      }
+    },
+    "test_connection": {
+      "name": "Test di connessione",
+      "description": "Chiede al modulo di provare la connessione a internet e la VPN, e di mandare un'email di prova a ogni indirizzo configurato. Nessun codice.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Voce dell'integrazione",
+          "description": "La voce Elkron IT500WEB da usare."
+        }
+      }
     }
   },
   "exceptions": {
@@ -419,6 +554,30 @@
     },
     "code_required": {
       "message": "Inserisci il codice utente."
+    },
+    "master_code_needed": {
+      "message": "La centrale ha accettato il codice a un livello più basso: solo il codice Master può farlo."
+    },
+    "unknown_enable_items": {
+      "message": "La centrale non ha queste chiavi ({keys}) o questi utenti ({users})."
+    },
+    "enable_conflict": {
+      "message": "Questi numeri sono sia da abilitare sia da disabilitare: {numbers}."
+    },
+    "nothing_to_change": {
+      "message": "Niente da abilitare o disabilitare."
+    },
+    "contact_not_found": {
+      "message": "La centrale non ha un recapito di questo tipo con questo numero."
+    },
+    "contact_mismatch": {
+      "message": "Il recapito ha un altro indirizzo: non è stato eliminato niente."
+    },
+    "invalid_address": {
+      "message": "Indirizzo non valido per un recapito {kind}."
+    },
+    "confirm_delete": {
+      "message": "L'eliminazione del recapito {kind} {number} non si annulla. Ripeti la stessa chiamata entro {seconds} secondi per eliminarlo."
     }
   },
   "issues": {

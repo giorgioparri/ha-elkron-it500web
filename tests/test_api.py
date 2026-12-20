@@ -25,7 +25,14 @@ The fake panel reproduces what the captures and the DS9 tests showed:
 - right after an input is isolated, one or two detailedstates answers show it
   open and in alarm;
 - for about a second after a command, a session opened right after it gets
-  NAK from detailedstates even though its first read answered.
+  NAK from detailedstates even though its first read answered;
+- the enables page (level 4): getenable answers NAK until section.cgi
+  {"sid": 1} in the session; setenable/clearenable take general, users and
+  keys lists; the technician enable (locsupp) is revoked by the next code;
+- the contacts (level 4): setcontacts mode 0 replaces a contact, matched by
+  type and id, mode -1 deletes it; ids repeat across types;
+- concheck answers at level 1, after a while: the mail server is involved;
+- a code other than the master's raises the session to level 2 only.
 """
 
 import asyncio
@@ -85,6 +92,7 @@ DETAILED = {
 BREAKINGS = [{"CAT": 1, "CODE": "Sabotaggio", "DT": 1, "ID": 18, "NAME": "Input 18 - Motion"}]
 FAILURES = [{"CAT": 0, "CODE": "Guasto PSTN", "DT": 0, "ID": 0, "NAME": "Centrale - UC"}]
 CODE = "135790"
+USER_CODE = "246802"  # a user code: level 2, no enables or contacts
 CLOCK = {"DAY": 7, "HR": 8, "MIN": 27, "MT": 10, "SEC": 16, "YR": 19}
 HISTORY = [
     {
@@ -99,6 +107,32 @@ HISTORY = [
         "ZONE": [],
     }
 ]
+
+
+# getenable.cgi as the real module answers it (20 Dec 2026), names replaced.
+ENABLES = {
+    "keys": [{"ID": n, "NAME": f"Key {n}", "ON": 1} for n in range(1, 6)],
+    "locsupp": 0,
+    "remsupp": 1,
+    "remswoff": 0,
+    "users": [{"ID": n, "NAME": "...                     ", "ON": 0} for n in range(2, 31)],
+}
+CONTACTS = [
+    {
+        "data": "someone@example.com",
+        "event": ["Allarme intrusione"],
+        "id": 1,
+        "type": 1,
+        "zone": [],
+    },
+    {"data": "3290000023", "event": ["Guasto"], "id": 1, "type": 4, "zone": [1, 2]},
+    {"data": "3380000013", "event": ["Sabotaggio"], "id": 2, "type": 4, "zone": [1, 2]},
+]
+CONCHECK = {
+    "checkSMPT": [{"info": "someone@example.com", "result": True}],
+    "checkVPN": {"info": "", "result": True},
+    "checkWAN": {"info": "", "result": True},
+}
 
 
 def ack(title, data=None):
@@ -147,6 +181,12 @@ class FakePanel:
         self.glitch_inputs = set()
         self.commands = []  # (path, body) of every command received
         self.nak_reads = 0  # detailedstates answers NAK this many times, session fresh
+        # Enables, contacts, connection test.
+        self.enables = json.loads(json.dumps(ENABLES))
+        self.enables_page = False  # section.cgi {"sid": 1} sent in this session
+        self.contacts = json.loads(json.dumps(CONTACTS))
+        self.concheck_delay = 0.0
+        self.settings = []  # (path, body) of every enables or contacts change
 
     def expire(self):
         if (
@@ -182,7 +222,11 @@ class FakePanel:
         self.content_types["access"] = request.headers.get("Content-Type")
         if not self.authorised(request):
             raise web.HTTPNotFound()
-        if json.loads(await request.text()) != {"code": CODE}:
+        sent = json.loads(await request.text())
+        if sent == {"code": USER_CODE}:
+            self.level = 2
+            return ack("/spweco/access.cgi", {"authlevel": 2, "userid": 3, "username": "USER"})
+        if sent != {"code": CODE}:
             return web.json_response(
                 {
                     "result": "NAK",
@@ -191,6 +235,7 @@ class FakePanel:
                 }
             )
         self.level = 4
+        self.enables["locsupp"] = 0  # any code revokes the technician enable
         return ack("/spweco/access.cgi", {"authlevel": 4, "userid": 2, "username": "MASTER"})
 
     async def get_clock(self, request):
@@ -285,6 +330,76 @@ class FakePanel:
     async def include(self, request):
         return await self.command(request, "include", "sensor")
 
+    async def section(self, request):
+        self.calls.append("section")
+        self.leveled(request, 4)
+        sid = json.loads(await request.text())["sid"]
+        self.calls[-1] = f"section {sid}"
+        # The module keeps serving getenable after {"sid": 0}, until logout.
+        self.enables_page = self.enables_page or sid == 1
+        return ack("/spweco/section.cgi")
+
+    async def get_enables(self, request):
+        self.calls.append("getenable")
+        self.leveled(request, 4)
+        if not self.enables_page:
+            return nak("/spweco/getenable.cgi")
+        return ack("/spweco/getenable.cgi", self.enables)
+
+    async def change_enables(self, request, path, on):
+        self.calls.append(path)
+        self.leveled(request, 4)
+        body = json.loads(await request.text())
+        self.settings.append((path, body))
+        if self.refuse_commands:
+            return nak(f"/spweco/{path}.cgi")
+        for name in body["general"]:
+            self.enables[name] = on
+        for kind in ("keys", "users"):
+            for item in self.enables[kind]:
+                if item["ID"] in body[kind]:
+                    item["ON"] = on
+        return ack(f"/spweco/{path}.cgi")
+
+    async def set_enables(self, request):
+        return await self.change_enables(request, "setenable", 1)
+
+    async def clear_enables(self, request):
+        return await self.change_enables(request, "clearenable", 0)
+
+    async def get_contacts(self, request):
+        self.calls.append("getcontacts")
+        self.leveled(request, 4)
+        return ack("/spweco/getcontacts.cgi", self.contacts)
+
+    async def set_contacts(self, request):
+        self.calls.append("setcontacts")
+        self.leveled(request, 4)
+        body = json.loads(await request.text())
+        self.settings.append(("setcontacts", body))
+        data = body["data"]
+        index = next(
+            (
+                i
+                for i, item in enumerate(self.contacts)
+                if (item["type"], item["id"]) == (data["type"], data["id"])
+            ),
+            None,
+        )
+        if self.refuse_commands or index is None or body["mode"] not in (0, -1):
+            return nak("/spweco/setcontacts.cgi")
+        if body["mode"] == 0:
+            self.contacts[index] = data
+        else:
+            del self.contacts[index]
+        return ack("/spweco/setcontacts.cgi")
+
+    async def connection_test(self, request):
+        self.calls.append("concheck")
+        self.leveled(request, 1)
+        await asyncio.sleep(self.concheck_delay)
+        return ack("/sys/concheck.cgi", CONCHECK)
+
     async def info(self, request):
         self.calls.append("info")
         if self.unavailable:
@@ -318,6 +433,7 @@ class FakePanel:
             return nak("/user/login.cgi")
         self.session = self.token
         self.level = 1
+        self.enables_page = False
         self.login_at = self.refreshed_at = time.monotonic()
         return ack("/user/login.cgi", {"authlevel": 1, "userid": -1, "username": "..."})
 
@@ -415,6 +531,13 @@ class FakePanel:
         app.router.add_post("/spweco/deactivate.cgi", self.deactivate)
         app.router.add_post("/spweco/exclude.cgi", self.exclude)
         app.router.add_post("/spweco/include.cgi", self.include)
+        app.router.add_post("/spweco/section.cgi", self.section)
+        app.router.add_get("/spweco/getenable.cgi", self.get_enables)
+        app.router.add_post("/spweco/setenable.cgi", self.set_enables)
+        app.router.add_post("/spweco/clearenable.cgi", self.clear_enables)
+        app.router.add_get("/spweco/getcontacts.cgi", self.get_contacts)
+        app.router.add_post("/spweco/setcontacts.cgi", self.set_contacts)
+        app.router.add_post("/sys/concheck.cgi", self.connection_test)
         return app
 
 
@@ -1105,6 +1228,275 @@ def test_open_session_nak_that_lasts_is_not_ready():
 
     run(panel, body, ready_timeout=0.3)
     assert panel.session is None
+
+
+def calls_after_access(panel):
+    return panel.calls[panel.calls.index("access") + 1 :]
+
+
+def test_read_enables():
+    panel = FakePanel()
+    enables = run(panel, lambda c: c.read_enables(CODE))
+    assert [k.number for k in enables.keys] == [1, 2, 3, 4, 5]
+    assert all(k.enabled for k in enables.keys)
+    assert [u.number for u in enables.users] == list(range(2, 31))
+    assert enables.users[0].name == "" and not enables.users[0].enabled
+    assert enables.remote_access and not enables.remote_disarm
+    # As the web page: enter the enables page, read, leave it; then log out.
+    assert calls_after_access(panel) == ["section 1", "getenable", "section 0", "logout"]
+    assert panel.content_types["access"] == "application/json"
+    assert panel.session is None
+
+
+def test_set_enables():
+    panel = FakePanel()
+    enables = run(
+        panel,
+        lambda c: c.set_enables(
+            CODE,
+            enable_keys=[5, 5],
+            enable_users=[3],
+            disable_keys=[2],
+            remote_disarm=True,
+            technician=True,
+        ),
+    )
+    assert panel.settings == [
+        ("setenable", {"general": ["locsupp", "remswoff"], "users": [3], "keys": [5]}),
+        ("clearenable", {"general": [], "users": [], "keys": [2]}),
+    ]
+    assert [k.number for k in enables.keys if not k.enabled] == [2]
+    assert [u.number for u in enables.users if u.enabled] == [3]
+    assert enables.remote_disarm
+    assert panel.enables["locsupp"] == 1  # until the next code
+    assert calls_after_access(panel) == [
+        "section 1",
+        "getenable",
+        "setenable",
+        "clearenable",
+        "getenable",
+        "section 0",
+        "logout",
+    ]
+
+
+def test_set_enables_one_direction_sends_one_command():
+    panel = FakePanel()
+    run(panel, lambda c: c.set_enables(CODE, remote_disarm=False))
+    assert panel.settings == [("clearenable", {"general": ["remswoff"], "users": [], "keys": []})]
+
+
+def test_technician_enable_is_revoked_by_the_next_code():
+    panel = FakePanel()
+
+    async def body(client):
+        await client.set_enables(CODE, technician=True)
+        assert panel.enables["locsupp"] == 1
+        await client.read_enables(CODE)
+
+    run(panel, body)
+    assert panel.enables["locsupp"] == 0
+
+
+def test_set_enables_refuses_unknown_items():
+    panel = FakePanel()
+
+    async def body(client):
+        try:
+            await client.set_enables(CODE, enable_keys=[9], disable_users=[1])
+        except api.UnknownEnableItems as err:
+            assert (err.keys, err.users) == ((9,), (1,))
+            return
+        raise AssertionError("expected UnknownEnableItems")
+
+    run(panel, body)
+    assert panel.settings == []
+    assert calls_after_access(panel) == ["section 1", "getenable", "section 0", "logout"]
+
+
+def test_set_enables_needs_a_change():
+    panel = FakePanel()
+
+    async def body(client):
+        try:
+            await client.set_enables(CODE, remote_disarm=None)
+        except ValueError:
+            return
+        raise AssertionError("expected ValueError")
+
+    run(panel, body)
+    assert panel.calls == []
+
+
+def test_refused_enables():
+    panel = FakePanel()
+    panel.refuse_commands = True
+
+    async def body(client):
+        try:
+            await client.set_enables(CODE, disable_keys=[1])
+        except api.CommandRefused:
+            return
+        raise AssertionError("expected CommandRefused")
+
+    run(panel, body)
+    assert panel.calls[-2:] == ["section 0", "logout"]
+
+
+def test_enables_and_contacts_need_the_master_code():
+    panel = FakePanel()
+    operations = (
+        lambda c: c.read_enables(USER_CODE),
+        lambda c: c.set_enables(USER_CODE, enable_keys=[1]),
+        lambda c: c.read_contacts(USER_CODE),
+        lambda c: c.edit_contact(USER_CODE, "voice", 1, "3290000024"),
+        lambda c: c.delete_contact(USER_CODE, "voice", 1, "3290000023"),
+    )
+
+    async def body(client):
+        for operation in operations:
+            try:
+                await operation(client)
+            except api.LevelTooLow:
+                assert panel.session is None  # logged out, level 2 never kept
+                continue
+            raise AssertionError("expected LevelTooLow")
+
+    run(panel, body)
+    assert not {"section 1", "getenable", "getcontacts", "setcontacts"} & set(panel.calls)
+
+
+def test_master_code_needed_leaves_the_open_session():
+    panel = FakePanel()
+
+    async def body(client):
+        await client.open_session()
+        try:
+            await client.read_enables(USER_CODE)
+        except api.LevelTooLow:
+            assert not client.connected
+            return
+        raise AssertionError("expected LevelTooLow")
+
+    run(panel, body)
+    assert panel.session is None
+
+
+def test_read_contacts():
+    panel = FakePanel()
+    contacts = run(panel, lambda c: c.read_contacts(CODE))
+    assert [(c.kind, c.number, c.address) for c in contacts] == [
+        ("email", 1, "someone@example.com"),
+        ("voice", 1, "3290000023"),
+        ("voice", 2, "3380000013"),
+    ]
+    assert calls_after_access(panel) == ["getcontacts", "logout"]
+
+
+def test_edit_contact():
+    panel = FakePanel()
+    contact = run(panel, lambda c: c.edit_contact(CODE, "voice", 1, "+39 329 000 0024"))
+    # The whole object as read, only "data" changed, as the web page does.
+    assert panel.settings == [
+        ("setcontacts", {"mode": 0, "data": {**CONTACTS[1], "data": "+393290000024"}})
+    ]
+    assert contact.address == "+393290000024" and contact.sectors == (1, 2)
+    assert panel.contacts[0] == CONTACTS[0] and panel.contacts[2] == CONTACTS[2]
+    assert calls_after_access(panel) == ["getcontacts", "setcontacts", "getcontacts", "logout"]
+
+
+def test_edit_contact_checks_the_address_first():
+    panel = FakePanel()
+
+    async def body(client):
+        for kind, value in (("email", "a+b@example.com"), ("voice", "329-000")):
+            try:
+                await client.edit_contact(CODE, kind, 1, value)
+            except ValueError:
+                continue
+            raise AssertionError(f"{value} accepted")
+
+    run(panel, body)
+    assert panel.calls == []
+
+
+def test_edit_unknown_contact():
+    panel = FakePanel()
+
+    async def body(client):
+        try:
+            await client.edit_contact(CODE, "sms", 1, "3290000024")
+        except api.ContactNotFound:
+            return
+        raise AssertionError("expected ContactNotFound")
+
+    run(panel, body)
+    assert panel.settings == []
+    assert panel.session is None
+
+
+def test_delete_contact():
+    panel = FakePanel()
+    deleted = run(panel, lambda c: c.delete_contact(CODE, "voice", 2, "338 000 0013"))
+    assert deleted.address == "3380000013"
+    assert panel.settings == [("setcontacts", {"mode": -1, "data": CONTACTS[2]})]
+    assert panel.contacts == CONTACTS[:2]
+
+
+def test_delete_contact_needs_its_address():
+    panel = FakePanel()
+
+    async def body(client):
+        try:
+            await client.delete_contact(CODE, "voice", 1, "3380000013")
+        except api.ContactMismatch:
+            return
+        raise AssertionError("expected ContactMismatch")
+
+    run(panel, body)
+    assert panel.settings == []
+    assert panel.contacts == CONTACTS
+
+
+def test_refused_contact_change():
+    panel = FakePanel()
+    panel.refuse_commands = True
+
+    async def body(client):
+        for operation in (
+            lambda: client.edit_contact(CODE, "email", 1, "other@example.com"),
+            lambda: client.delete_contact(CODE, "email", 1, "someone@example.com"),
+        ):
+            try:
+                await operation()
+            except api.CommandRefused:
+                continue
+            raise AssertionError("expected CommandRefused")
+
+    run(panel, body)
+    assert panel.contacts == CONTACTS
+
+
+def test_connection_test_needs_no_code():
+    panel = FakePanel()
+    panel.concheck_delay = 0.2
+    result = run(panel, lambda c: c.test_connection())
+    assert result.internet and result.vpn
+    assert result.emails == (("someone@example.com", True),)
+    assert "access" not in panel.calls
+    assert panel.calls[-2:] == ["concheck", "logout"]
+
+
+def test_connection_test_in_the_open_session():
+    panel = FakePanel()
+
+    async def body(client):
+        await client.open_session()
+        await client.test_connection()
+        assert client.connected  # no code: the session stays at the base level
+
+    run(panel, body)
+    assert "logout" not in panel.calls
 
 
 def main():

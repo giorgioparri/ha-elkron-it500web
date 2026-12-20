@@ -2,8 +2,9 @@
 
 Pure functions, no Home Assistant imports: they turn the JSON answers of
 plantstructure.cgi, globalstates.cgi, detailedstates.cgi, getbreakings.cgi,
-getfailures.cgi, getctime.cgi and gethistory.cgi into typed data, and build
-the body of setctime.cgi. The rest decides what arming and isolation send:
+getfailures.cgi, getctime.cgi, gethistory.cgi, getenable.cgi, getcontacts.cgi
+and concheck.cgi into typed data, and build the body of setctime.cgi and the
+checks of a contact address. The rest decides what arming and isolation send:
 which sectors are still to arm, which inputs are open, which can be isolated.
 
 The A flag of globalstates and sensorstate is set both by an alarm memory and
@@ -12,6 +13,7 @@ by a tamper: only getbreakings.cgi tells them apart, by category.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -401,3 +403,197 @@ def armed_sectors_of(
         for sector in structure.inputs[number].sectors
     }
     return tuple(sorted(sectors & state.armed_sectors))
+
+
+# getenable.cgi / setenable.cgi / clearenable.cgi "general" names.
+TECHNICIAN = "locsupp"  # revoked by the panel as soon as any user code or key is used
+REMOTE_ACCESS = "remsupp"  # remote maintenance by the installer; read only here
+REMOTE_DISARM = "remswoff"  # disarming from a distance, e.g. the GSM voice menu
+
+
+@dataclass(frozen=True, slots=True)
+class EnableItem:
+    """A key or a user code of getenable.cgi."""
+
+    number: int  # "ID": key 1-n, user 2-30 (user 1 is the master, always enabled)
+    name: str  # "NAME", empty for an unnamed user ("...")
+    enabled: bool  # "ON"
+
+
+@dataclass(frozen=True, slots=True)
+class Enables:
+    """getenable.cgi, read on the enables page (after section.cgi {"sid": 1})."""
+
+    keys: tuple[EnableItem, ...]
+    users: tuple[EnableItem, ...]
+    remote_access: bool
+    remote_disarm: bool
+
+    def as_dict(self) -> dict:
+        """For a service response. The technician enable is left out: the code
+        sent to read this revoked it."""
+        return {
+            "keys": [{"number": k.number, "name": k.name, "enabled": k.enabled} for k in self.keys],
+            "users": [
+                {"number": u.number, "name": u.name, "enabled": u.enabled} for u in self.users
+            ],
+            "remote_access": self.remote_access,
+            "remote_disarm": self.remote_disarm,
+        }
+
+
+def _enable_items(items: list | None) -> tuple[EnableItem, ...]:
+    out = []
+    for item in items or []:
+        name = str(item.get("NAME", "")).strip()
+        out.append(
+            EnableItem(
+                number=int(item.get("ID", 0)),
+                name="" if name == "..." else name,
+                enabled=bool(item.get("ON")),
+            )
+        )
+    return tuple(sorted(out, key=lambda item: item.number))
+
+
+def parse_enables(data: dict | None) -> Enables:
+    data = data or {}
+    return Enables(
+        keys=_enable_items(data.get("keys")),
+        users=_enable_items(data.get("users")),
+        remote_access=bool(data.get(REMOTE_ACCESS)),
+        remote_disarm=bool(data.get(REMOTE_DISARM)),
+    )
+
+
+def unknown_enable_items(
+    enables: Enables, keys: Iterable[int], users: Iterable[int]
+) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """Key and user numbers the panel does not list."""
+    known_keys = {k.number for k in enables.keys}
+    known_users = {u.number for u in enables.users}
+    return (
+        tuple(sorted(set(keys) - known_keys)),
+        tuple(sorted(set(users) - known_users)),
+    )
+
+
+# getcontacts.cgi "type": 1 email, 4 voice call, any other an SMS number.
+CONTACT_EMAIL = "email"
+CONTACT_VOICE = "voice"
+CONTACT_SMS = "sms"
+CONTACT_KINDS = (CONTACT_EMAIL, CONTACT_VOICE, CONTACT_SMS)
+TYPE_EMAIL = 1
+TYPE_VOICE = 4
+
+# The web page's own email check (ContactView), and its 28-character number field;
+# a number here is also limited to digits with an optional leading +.
+EMAIL_PATTERN = re.compile(
+    r"^[0-9a-zA-Z][-._a-zA-Z0-9]*@([0-9a-zA-Z][-._0-9a-zA-Z]*\.)+[a-zA-Z]{2,4}$"
+)
+PHONE_PATTERN = re.compile(r"^\+?[0-9]{1,27}$")
+
+
+def contact_kind(type_code: int) -> str:
+    if type_code == TYPE_EMAIL:
+        return CONTACT_EMAIL
+    if type_code == TYPE_VOICE:
+        return CONTACT_VOICE
+    return CONTACT_SMS
+
+
+@dataclass(frozen=True, slots=True)
+class Contact:
+    """One entry of getcontacts.cgi. A contact is its kind and number together:
+    numbers repeat across kinds."""
+
+    kind: str  # email, voice or sms
+    type_code: int  # "type"
+    number: int  # "id"
+    address: str  # "data": the email address or the phone number
+    events: tuple[str, ...]  # "event": in the module's language
+    sectors: tuple[int, ...]  # "zone"
+    raw: dict = field(compare=False, repr=False)  # as read: sent back whole, as the page does
+
+    def as_dict(self) -> dict:
+        return {
+            "kind": self.kind,
+            "type": self.type_code,
+            "number": self.number,
+            "address": self.address,
+            "events": list(self.events),
+            "sectors": list(self.sectors),
+        }
+
+    def same_address(self, address: str) -> bool:
+        """Emails compare without case; numbers as typed, spaces ignored."""
+        if self.kind == CONTACT_EMAIL:
+            return self.address.strip().lower() == address.strip().lower()
+        return self.address.replace(" ", "") == address.replace(" ", "")
+
+
+def parse_contacts(data: list | None) -> tuple[Contact, ...]:
+    contacts = []
+    for item in data or []:
+        type_code = int(item.get("type", 0))
+        contacts.append(
+            Contact(
+                kind=contact_kind(type_code),
+                type_code=type_code,
+                number=int(item.get("id", 0)),
+                address=str(item.get("data", "")),
+                events=tuple(str(e).strip() for e in item.get("event") or []),
+                sectors=tuple(int(z) for z in item.get("zone") or []),
+                raw=dict(item),
+            )
+        )
+    return tuple(contacts)
+
+
+def find_contact(contacts: Iterable[Contact], kind: str, number: int) -> Contact | None:
+    for contact in contacts:
+        if contact.kind == kind and contact.number == number:
+            return contact
+    return None
+
+
+def clean_address(kind: str, address: str) -> str:
+    """The address as the panel should get it; ValueError when the page would refuse it."""
+    value = address.replace("<", "").replace(">", "").strip()
+    if kind == CONTACT_EMAIL:
+        if not EMAIL_PATTERN.match(value):
+            raise ValueError("not a valid email address")
+        return value
+    value = value.replace(" ", "")
+    if not PHONE_PATTERN.match(value):
+        raise ValueError("not a valid phone number")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectionTest:
+    """concheck.cgi: internet, VPN, and a test email to each configured address."""
+
+    internet: bool  # checkWAN
+    vpn: bool  # checkVPN
+    emails: tuple[tuple[str, bool], ...]  # checkSMPT (sic): (address, sent)
+
+    def as_dict(self) -> dict:
+        return {
+            "internet": self.internet,
+            "vpn": self.vpn,
+            "emails": [{"address": a, "sent": sent} for a, sent in self.emails],
+        }
+
+
+def parse_connection_test(data: dict | None) -> ConnectionTest:
+    data = data or {}
+    return ConnectionTest(
+        internet=bool((data.get("checkWAN") or {}).get("result")),
+        vpn=bool((data.get("checkVPN") or {}).get("result")),
+        emails=tuple(
+            (str(item.get("info", "")), bool(item.get("result")))
+            for item in data.get("checkSMPT") or []
+            if isinstance(item, dict)
+        ),
+    )

@@ -27,10 +27,12 @@ getfailures.cgi, the lists the web page shows, to tell them apart.
 
 Some pages need the user code: the clock (getctime/setctime), the event
 history, arming and disarming sectors (activate/deactivate) and isolating
-inputs (exclude/include). with_code() sends the code to access.cgi, which raises the level of
+inputs (exclude/include); the enables and the contacts need the master code
+(level 4). with_code() sends the code to access.cgi, which raises the level of
 the session (authlevel), runs the operation, then logs out so the session never
 stays at that level: the next read logs in again at the base level. The code is
 never kept. An accepted code can add a "valid code" entry to the panel history.
+The connection test (concheck.cgi) needs no code.
 A page above the session's level answers 404 like a dropped session: the
 client asks /user/info.cgi to tell the two apart.
 
@@ -54,15 +56,26 @@ import aiohttp
 
 from .model import (
     HISTORY_PERIODS,
+    REMOTE_DISARM,
+    TECHNICIAN,
+    ConnectionTest,
+    Contact,
     EmptyStatesError,
+    Enables,
     HistoryEntry,
     PanelState,
     PlantStructure,
+    clean_address,
     clock_body,
+    find_contact,
     panel_time,
+    parse_connection_test,
+    parse_contacts,
+    parse_enables,
     parse_history,
     parse_states,
     parse_structure,
+    unknown_enable_items,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,9 +93,24 @@ ARM = "/spweco/activate.cgi"
 DISARM = "/spweco/deactivate.cgi"
 EXCLUDE = "/spweco/exclude.cgi"
 INCLUDE = "/spweco/include.cgi"
+SECTION = "/spweco/section.cgi"
+GET_ENABLES = "/spweco/getenable.cgi"
+SET_ENABLES = "/spweco/setenable.cgi"
+CLEAR_ENABLES = "/spweco/clearenable.cgi"
+GET_CONTACTS = "/spweco/getcontacts.cgi"
+SET_CONTACTS = "/spweco/setcontacts.cgi"
+CONNECTION_TEST = "/sys/concheck.cgi"
 
 # Lowest authlevel at which the web page offers the pages that need a code.
 CODE_LEVEL = 2
+# The master code's level: the only one offered the enables and the contacts.
+MASTER_LEVEL = 4
+# setcontacts.cgi "mode": edit; delete. 1 (add) is never sent.
+CONTACT_EDIT = 0
+CONTACT_DELETE = -1
+# The connection test sends an email to every address and waits for the mail
+# server; the web page waits with no limit.
+CONNECTION_TEST_TIMEOUT = 60.0
 # The history takes 15-20 s to build; the web page waits with no limit and
 # refreshes the session every few seconds meanwhile.
 HISTORY_TIMEOUT = 180.0
@@ -138,6 +166,27 @@ class AccessDenied(It500WebError):
 
 class CommandRefused(It500WebError):
     """The module answered NAK to a command: arming, disarming, isolating an input."""
+
+
+class LevelTooLow(It500WebError):
+    """The code was accepted at a level below what the operation needs."""
+
+
+class UnknownEnableItems(It500WebError):
+    """Keys or users the panel does not list."""
+
+    def __init__(self, keys: tuple[int, ...], users: tuple[int, ...]) -> None:
+        super().__init__(f"unknown keys {list(keys)}, users {list(users)}")
+        self.keys = keys
+        self.users = users
+
+
+class ContactNotFound(It500WebError):
+    """No contact with this kind and number."""
+
+
+class ContactMismatch(It500WebError):
+    """The contact to delete does not have the address given."""
 
 
 class InvalidCode(It500WebError):
@@ -413,12 +462,15 @@ class It500WebClient:
             self._open = False
             await self._logout()
 
-    async def _raise_level(self, code: str) -> None:
-        """Send the user code once. Never retried: wrong codes lock the access."""
+    async def _raise_level(self, code: str) -> int:
+        """Send the user code once; returns the level.
+
+        Never retried: wrong codes lock the access.
+        """
         payload = await self._request("POST", ACCESS, {"code": code}, as_json=True)
         level = (payload.get("data") or {}).get("authlevel", -1)
         if payload.get("result") == "ACK" and isinstance(level, int) and level >= CODE_LEVEL:
-            return
+            return level
         info = payload.get("info") or {}
         locked_for = info.get("time") if info.get("state") == "INHIBIT" else None
         raise InvalidCode(
@@ -426,20 +478,25 @@ class It500WebClient:
             locked_for if isinstance(locked_for, int) else None,
         )
 
-    async def with_code[T](self, code: str, operation: Callable[[], Awaitable[T]]) -> T:
+    async def with_code[T](
+        self, code: str, operation: Callable[[], Awaitable[T]], level: int = CODE_LEVEL
+    ) -> T:
         """Run operation at the level the user code gives, then leave that level.
 
         Uses the open session if held, a short one otherwise. After an accepted
         code the session is logged out either way: an open session is closed,
-        and the caller reopens it with open_session() at the base level.
+        and the caller reopens it with open_session() at the base level. A code
+        accepted below level raises LevelTooLow, without running operation.
         """
         async with self._lock:
             if not self._open:
                 await self._login()
             raised = False
             try:
-                await self._raise_level(code)
+                got = await self._raise_level(code)
                 raised = True
+                if got < level:
+                    raise LevelTooLow(f"code accepted at level {got}, {level} needed")
                 return await operation()
             except SessionLost:
                 self._open = False
@@ -545,17 +602,163 @@ class It500WebClient:
 
         return await self.with_code(code, operation)
 
+    # Enables: the web page enters with section.cgi {"sid": 1}, without which
+    # getenable.cgi answers NAK, and leaves with {"sid": 0}.
+
+    async def _section(self, sid: int) -> None:
+        payload = await self._request("POST", SECTION, {"sid": sid}, as_json=True)
+        if payload.get("result") != "ACK":
+            raise It500WebError(f"{SECTION} {sid}: {payload.get('result')}")
+
+    async def _on_enables_page[T](self, operation: Callable[[], Awaitable[T]]) -> T:
+        await self._section(1)
+        try:
+            return await operation()
+        finally:
+            # The logout that follows leaves the page anyway.
+            with suppress(It500WebError):
+                await self._section(0)
+
+    async def _get_enables(self) -> Enables:
+        return parse_enables(await self._get_data(GET_ENABLES))
+
+    async def read_enables(self, code: str) -> Enables:
+        """Keys, user codes, remote access and remote disarm, with the master code."""
+        return await self.with_code(
+            code, lambda: self._on_enables_page(self._get_enables), MASTER_LEVEL
+        )
+
+    async def set_enables(
+        self,
+        code: str,
+        *,
+        enable_keys: Iterable[int] = (),
+        disable_keys: Iterable[int] = (),
+        enable_users: Iterable[int] = (),
+        disable_users: Iterable[int] = (),
+        remote_disarm: bool | None = None,
+        technician: bool = False,
+    ) -> Enables:
+        """Enable and disable as the web page's buttons do; returns the enables read back.
+
+        At most one setenable.cgi and one clearenable.cgi. technician enables the
+        technician code until the panel revokes it, at the next user code or key.
+        Keys and users the panel does not list raise UnknownEnableItems before
+        anything is sent.
+        """
+        enable = {
+            "general": ([TECHNICIAN] if technician else [])
+            + ([REMOTE_DISARM] if remote_disarm is True else []),
+            "users": sorted({int(n) for n in enable_users}),
+            "keys": sorted({int(n) for n in enable_keys}),
+        }
+        disable = {
+            "general": [REMOTE_DISARM] if remote_disarm is False else [],
+            "users": sorted({int(n) for n in disable_users}),
+            "keys": sorted({int(n) for n in disable_keys}),
+        }
+        if not any(enable.values()) and not any(disable.values()):
+            raise ValueError("nothing to enable or disable")
+
+        async def operation() -> Enables:
+            current = await self._get_enables()
+            keys, users = unknown_enable_items(
+                current, enable["keys"] + disable["keys"], enable["users"] + disable["users"]
+            )
+            if keys or users:
+                raise UnknownEnableItems(keys, users)
+            for path, body in ((SET_ENABLES, enable), (CLEAR_ENABLES, disable)):
+                if any(body.values()):
+                    payload = await self._request("POST", path, body, as_json=True)
+                    if payload.get("result") != "ACK":
+                        raise CommandRefused(f"{path}: {payload.get('result')}")
+            return await self._get_enables()
+
+        return await self.with_code(code, lambda: self._on_enables_page(operation), MASTER_LEVEL)
+
+    # Contacts: the web page sends back the whole object read from getcontacts.cgi,
+    # with only "data" changed (edit) or as it is (delete).
+
+    async def _get_contacts(self) -> tuple[Contact, ...]:
+        return parse_contacts(await self._get_data(GET_CONTACTS))
+
+    async def read_contacts(self, code: str) -> tuple[Contact, ...]:
+        """Email addresses and phone numbers the panel notifies, with the master code."""
+        return await self.with_code(code, self._get_contacts, MASTER_LEVEL)
+
+    async def _set_contact(self, mode: int, data: dict) -> None:
+        payload = await self._request(
+            "POST", SET_CONTACTS, {"mode": mode, "data": data}, as_json=True
+        )
+        if payload.get("result") != "ACK":
+            raise CommandRefused(f"{SET_CONTACTS} {mode}: {payload.get('result')}")
+
+    async def edit_contact(self, code: str, kind: str, number: int, address: str) -> Contact:
+        """Change the address of a contact; returns it read back.
+
+        ValueError for an address the web page would refuse, before any request.
+        """
+        value = clean_address(kind, address)
+
+        async def operation() -> Contact:
+            contact = find_contact(await self._get_contacts(), kind, number)
+            if contact is None:
+                raise ContactNotFound(f"no {kind} contact {number}")
+            await self._set_contact(CONTACT_EDIT, {**contact.raw, "data": value})
+            after = find_contact(await self._get_contacts(), kind, number)
+            if after is None or not after.same_address(value):
+                raise CommandRefused(f"{SET_CONTACTS}: contact not changed")
+            return after
+
+        return await self.with_code(code, operation, MASTER_LEVEL)
+
+    async def delete_contact(self, code: str, kind: str, number: int, address: str) -> Contact:
+        """Delete a contact, only when its address is the one given; returns it.
+
+        The panel keeps no copy: a deleted contact can only be added back from
+        Hi-Connect.
+        """
+
+        async def operation() -> Contact:
+            contact = find_contact(await self._get_contacts(), kind, number)
+            if contact is None:
+                raise ContactNotFound(f"no {kind} contact {number}")
+            if not contact.same_address(address):
+                raise ContactMismatch(f"{kind} contact {number} has another address")
+            await self._set_contact(CONTACT_DELETE, contact.raw)
+            if find_contact(await self._get_contacts(), kind, number) is not None:
+                raise CommandRefused(f"{SET_CONTACTS}: contact not deleted")
+            return contact
+
+        return await self.with_code(code, operation, MASTER_LEVEL)
+
+    async def test_connection(self) -> ConnectionTest:
+        """Internet, VPN and a test email to every configured address. No code needed.
+
+        Runs in the open session if held, a short one otherwise.
+        """
+        async with self._logged_in():
+            payload = await self._request(
+                "POST", CONNECTION_TEST, {}, as_json=True, wait=CONNECTION_TEST_TIMEOUT
+            )
+        if payload.get("result") != "ACK":
+            raise It500WebError(f"{CONNECTION_TEST}: {payload.get('result')}")
+        return parse_connection_test(payload.get("data"))
+
 
 __all__ = [
     "AccessDenied",
     "CannotConnect",
     "CommandRefused",
+    "ContactMismatch",
+    "ContactNotFound",
     "EmptyStatesError",
     "Identity",
     "InvalidAuth",
     "InvalidCode",
     "It500WebClient",
     "It500WebError",
+    "LevelTooLow",
     "NotReady",
     "PanelBusy",
     "READY_TIMEOUT",
@@ -563,5 +766,6 @@ __all__ = [
     "SESSION_DURATION",
     "SETTLE_DELAY",
     "SessionLost",
+    "UnknownEnableItems",
     "hash_password",
 ]

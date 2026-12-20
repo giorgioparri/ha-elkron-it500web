@@ -200,6 +200,13 @@
         "vacation": "Urlaub",
         "custom": "Benutzerdefiniert"
       }
+    },
+    "contact_kind": {
+      "options": {
+        "email": "E-Mail",
+        "voice": "Sprachanruf",
+        "sms": "SMS"
+      }
     }
   },
   "entity": {
@@ -366,6 +373,134 @@
           "description": "Der Code, den Sie am Bedienteil eingeben. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
         }
       }
+    },
+    "get_enables": {
+      "name": "Freigaben lesen",
+      "description": "Liest mit dem Master-Code, welche Schlüssel und Benutzercodes freigegeben sind, sowie Fernzugriff und Fernabschaltung. Das Lesen sendet den Code, was eine Technikerfreigabe beendet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Master-Code, den Sie am Bedienteil eingeben: Nur der Master-Code kann das. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
+        }
+      }
+    },
+    "set_enables": {
+      "name": "Freigaben setzen",
+      "description": "Gibt Schlüssel und Benutzercodes frei oder sperrt sie, erlaubt oder verbietet die Fernabschaltung und gibt den Techniker frei, mit dem Master-Code. Sperren setzt einen Schlüssel oder Code aus, ohne ihn zu löschen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Master-Code, den Sie am Bedienteil eingeben: Nur der Master-Code kann das. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
+        },
+        "enable_keys": {
+          "name": "Schlüssel freigeben",
+          "description": "Nummern der freizugebenden Schlüssel, zum Beispiel [1, 3]. „Freigaben lesen“ listet sie auf."
+        },
+        "disable_keys": {
+          "name": "Schlüssel sperren",
+          "description": "Nummern der zu sperrenden Schlüssel: Sie funktionieren an den Lesern nicht mehr, bis sie wieder freigegeben werden."
+        },
+        "enable_users": {
+          "name": "Benutzercodes freigeben",
+          "description": "Nummern der freizugebenden Benutzer, 2 bis 30 (Benutzer 1, der Master, ist immer freigegeben)."
+        },
+        "disable_users": {
+          "name": "Benutzercodes sperren",
+          "description": "Nummern der zu sperrenden Benutzer: Ihre Codes funktionieren nicht mehr, bis sie wieder freigegeben werden."
+        },
+        "remote_disarm": {
+          "name": "Fernabschaltung",
+          "description": "Ein, um die Abschaltung aus der Ferne zu erlauben (zum Beispiel über das telefonische Sprachmenü), aus, um sie zu verbieten. Lassen Sie das Feld weg, um sie unverändert zu lassen. App und Webseite schalten in jedem Fall ab."
+        },
+        "enable_technician": {
+          "name": "Techniker freigeben",
+          "description": "Lässt den Techniker-Code ins Menü des Bedienteils. Die Zentrale beendet das, sobald ein Benutzercode oder Schlüssel verwendet wird, auch ein von Home Assistant gesendeter Code."
+        }
+      }
+    },
+    "get_contacts": {
+      "name": "Kontakte lesen",
+      "description": "Liest mit dem Master-Code die E-Mail-Adressen und Telefonnummern, die die Zentrale benachrichtigt, mit ihren Ereignissen und Bereichen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Master-Code, den Sie am Bedienteil eingeben: Nur der Master-Code kann das. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
+        }
+      }
+    },
+    "edit_contact": {
+      "name": "Kontakt bearbeiten",
+      "description": "Ändert die Adresse oder Nummer eines Kontakts, mit dem Master-Code. Ereignisse und Bereiche bleiben unverändert.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Master-Code, den Sie am Bedienteil eingeben: Nur der Master-Code kann das. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
+        },
+        "kind": {
+          "name": "Art",
+          "description": "E-Mail, Sprachanruf oder SMS: Ein Kontakt ist seine Art und seine Nummer zusammen."
+        },
+        "number": {
+          "name": "Nummer",
+          "description": "Die Nummer des Kontakts innerhalb seiner Art, wie „Kontakte lesen“ sie auflistet."
+        },
+        "address": {
+          "name": "Neue Adresse",
+          "description": "Die neue E-Mail-Adresse oder Telefonnummer (Ziffern, optional mit führendem +)."
+        }
+      }
+    },
+    "delete_contact": {
+      "name": "Kontakt löschen",
+      "description": "Löscht einen Kontakt mit dem Master-Code. Nicht rückgängig zu machen: Der Kontakt kann nur über Hi-Connect wieder hinzugefügt werden. Der erste Aufruf sagt nur, was gelöscht würde; derselbe Aufruf innerhalb von 30 Sekunden löscht ihn, und nur wenn die Adresse übereinstimmt.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        },
+        "code": {
+          "name": "Benutzercode",
+          "description": "Der Master-Code, den Sie am Bedienteil eingeben: Nur der Master-Code kann das. Wird einmal an die Zentrale gesendet, nie gespeichert. Ein akzeptierter Code kann einen Eintrag „gültiger Code“ im Verlauf der Zentrale hinzufügen."
+        },
+        "kind": {
+          "name": "Art",
+          "description": "E-Mail, Sprachanruf oder SMS: Ein Kontakt ist seine Art und seine Nummer zusammen."
+        },
+        "number": {
+          "name": "Nummer",
+          "description": "Die Nummer des Kontakts innerhalb seiner Art, wie „Kontakte lesen“ sie auflistet."
+        },
+        "address": {
+          "name": "Aktuelle Adresse",
+          "description": "Die Adresse oder Nummer des zu löschenden Kontakts, genau wie die Zentrale sie hat: Eine andere löscht nichts."
+        }
+      }
+    },
+    "test_connection": {
+      "name": "Verbindung testen",
+      "description": "Lässt das Modul die Internetverbindung und das VPN testen und eine Test-E-Mail an jede eingerichtete Adresse senden. Kein Code nötig.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integrationseintrag",
+          "description": "Der zu verwendende Elkron-IT500WEB-Eintrag."
+        }
+      }
     }
   },
   "exceptions": {
@@ -419,6 +554,30 @@
     },
     "code_required": {
       "message": "Geben Sie den Benutzercode ein."
+    },
+    "master_code_needed": {
+      "message": "Die Zentrale hat den Code auf einer niedrigeren Stufe akzeptiert: Nur der Master-Code kann das."
+    },
+    "unknown_enable_items": {
+      "message": "Die Zentrale hat diese Schlüssel ({keys}) oder Benutzer ({users}) nicht."
+    },
+    "enable_conflict": {
+      "message": "Diese Nummern sind sowohl freizugeben als auch zu sperren: {numbers}."
+    },
+    "nothing_to_change": {
+      "message": "Nichts freizugeben oder zu sperren."
+    },
+    "contact_not_found": {
+      "message": "Die Zentrale hat keinen Kontakt dieser Art mit dieser Nummer."
+    },
+    "contact_mismatch": {
+      "message": "Der Kontakt hat eine andere Adresse: Nichts wurde gelöscht."
+    },
+    "invalid_address": {
+      "message": "Keine gültige Adresse für einen {kind}-Kontakt."
+    },
+    "confirm_delete": {
+      "message": "Das Löschen des {kind}-Kontakts {number} ist nicht rückgängig zu machen. Wiederholen Sie denselben Aufruf innerhalb von {seconds} Sekunden, um ihn zu löschen."
     }
   },
   "issues": {

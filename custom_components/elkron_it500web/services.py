@@ -1,10 +1,12 @@
-"""Actions that need the user code.
+"""Actions that need the user code, and the connection test.
 
 Read or set the panel clock, read the event history, arm sectors (with the
 option to arm even with open inputs, for automations), isolate inputs and
-bring them back. The code is a field of each call and is never stored or
-logged. An accepted code can add a "valid code" entry to the panel's own
-history.
+bring them back; with the master code, read and change the enables (keys,
+user codes, remote disarm, technician) and read, edit or delete the contacts
+(deleting asks for the same call twice). The code is a field of each call and
+is never stored or logged. An accepted code can add a "valid code" entry to
+the panel's own history. The connection test needs no code.
 """
 
 from __future__ import annotations
@@ -18,25 +20,40 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import (
     ARM_SERVICE_MODES,
+    ATTR_ADDRESS,
     ATTR_ALLOW_OPEN,
     ATTR_CODE,
     ATTR_CONFIG_ENTRY_ID,
+    ATTR_DISABLE_KEYS,
+    ATTR_DISABLE_USERS,
+    ATTR_ENABLE_KEYS,
+    ATTR_ENABLE_USERS,
     ATTR_INPUTS,
+    ATTR_KIND,
     ATTR_MODE,
+    ATTR_NUMBER,
     ATTR_PERIOD,
+    ATTR_REMOTE_DISARM,
     ATTR_SECTORS,
+    ATTR_TECHNICIAN,
     CODE_PATTERN,
     DEFAULT_HISTORY_PERIOD,
     DOMAIN,
     SERVICE_ARM,
+    SERVICE_DELETE_CONTACT,
+    SERVICE_EDIT_CONTACT,
     SERVICE_EXCLUDE,
+    SERVICE_GET_CONTACTS,
+    SERVICE_GET_ENABLES,
     SERVICE_GET_HISTORY,
     SERVICE_INCLUDE,
     SERVICE_READ_CLOCK,
+    SERVICE_SET_ENABLES,
     SERVICE_SYNC_CLOCK,
+    SERVICE_TEST_CONNECTION,
 )
 from .coordinator import ElkronCoordinator
-from .model import HISTORY_PERIODS
+from .model import CONTACT_KINDS, HISTORY_PERIODS
 
 # vol.Match: its error does not repeat the value, so a mistyped code is not echoed.
 _CODE = vol.All(cv.string, vol.Match(CODE_PATTERN))
@@ -69,6 +86,26 @@ INPUTS_SCHEMA = vol.Schema(
     {vol.Required(ATTR_INPUTS): cv.entity_ids, vol.Required(ATTR_CODE): _CODE}
 )
 INPUT_KEY = "_input_"
+
+ENTRY_SCHEMA = vol.Schema({vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string})
+_NUMBERS = vol.All(cv.ensure_list, [vol.Coerce(int)])
+SET_ENABLES_SCHEMA = CLOCK_SCHEMA.extend(
+    {
+        vol.Optional(ATTR_ENABLE_KEYS, default=[]): _NUMBERS,
+        vol.Optional(ATTR_DISABLE_KEYS, default=[]): _NUMBERS,
+        vol.Optional(ATTR_ENABLE_USERS, default=[]): _NUMBERS,
+        vol.Optional(ATTR_DISABLE_USERS, default=[]): _NUMBERS,
+        vol.Optional(ATTR_REMOTE_DISARM): cv.boolean,
+        vol.Optional(ATTR_TECHNICIAN, default=False): cv.boolean,
+    }
+)
+CONTACT_SCHEMA = CLOCK_SCHEMA.extend(
+    {
+        vol.Required(ATTR_KIND): vol.In(CONTACT_KINDS),
+        vol.Required(ATTR_NUMBER): vol.Coerce(int),
+        vol.Required(ATTR_ADDRESS): cv.string,
+    }
+)
 
 
 def _coordinator(hass: HomeAssistant, call: ServiceCall) -> ElkronCoordinator:
@@ -159,6 +196,46 @@ async def _include(call: ServiceCall) -> ServiceResponse:
     return result if call.return_response else None
 
 
+async def _get_enables(call: ServiceCall) -> ServiceResponse:
+    return await _coordinator(call.hass, call).async_get_enables(call.data[ATTR_CODE])
+
+
+async def _set_enables(call: ServiceCall) -> ServiceResponse:
+    result = await _coordinator(call.hass, call).async_set_enables(
+        call.data[ATTR_CODE],
+        enable_keys=call.data[ATTR_ENABLE_KEYS],
+        disable_keys=call.data[ATTR_DISABLE_KEYS],
+        enable_users=call.data[ATTR_ENABLE_USERS],
+        disable_users=call.data[ATTR_DISABLE_USERS],
+        remote_disarm=call.data.get(ATTR_REMOTE_DISARM),
+        technician=call.data[ATTR_TECHNICIAN],
+    )
+    return result if call.return_response else None
+
+
+async def _get_contacts(call: ServiceCall) -> ServiceResponse:
+    return await _coordinator(call.hass, call).async_get_contacts(call.data[ATTR_CODE])
+
+
+async def _edit_contact(call: ServiceCall) -> ServiceResponse:
+    result = await _coordinator(call.hass, call).async_edit_contact(
+        call.data[ATTR_CODE], call.data[ATTR_KIND], call.data[ATTR_NUMBER], call.data[ATTR_ADDRESS]
+    )
+    return result if call.return_response else None
+
+
+async def _delete_contact(call: ServiceCall) -> ServiceResponse:
+    result = await _coordinator(call.hass, call).async_delete_contact(
+        call.data[ATTR_CODE], call.data[ATTR_KIND], call.data[ATTR_NUMBER], call.data[ATTR_ADDRESS]
+    )
+    return result if call.return_response else None
+
+
+async def _test_connection(call: ServiceCall) -> ServiceResponse:
+    result = await _coordinator(call.hass, call).async_test_connection()
+    return result if call.return_response else None
+
+
 def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_READ_CLOCK, _read_clock, CLOCK_SCHEMA, SupportsResponse.OPTIONAL
@@ -175,4 +252,26 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_INCLUDE, _include, INPUTS_SCHEMA, SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GET_ENABLES, _get_enables, CLOCK_SCHEMA, SupportsResponse.ONLY
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_ENABLES, _set_enables, SET_ENABLES_SCHEMA, SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GET_CONTACTS, _get_contacts, CLOCK_SCHEMA, SupportsResponse.ONLY
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_EDIT_CONTACT, _edit_contact, CONTACT_SCHEMA, SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_DELETE_CONTACT, _delete_contact, CONTACT_SCHEMA, SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_TEST_CONNECTION,
+        _test_connection,
+        ENTRY_SCHEMA,
+        SupportsResponse.OPTIONAL,
     )
