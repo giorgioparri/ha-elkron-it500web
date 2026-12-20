@@ -344,7 +344,8 @@ The module's web page has two more pages behind the **Master code**: the enables
 | Action | What it does |
 |---|---|
 | `elkron_it500web.get_enables` | Returns the keys and the user codes 2–30 with `number`, `name` and `enabled`, plus `remote_access` and `remote_disarm`. |
-| `elkron_it500web.set_enables` | Enables and disables keys (`enable_keys`, `disable_keys`) and user codes (`enable_users`, `disable_users`), lists of numbers; `remote_disarm: true` or `false` (leave it out to keep it); `enable_technician: true`. Optional response: the enables read back. |
+| `elkron_it500web.set_enables` | Enables and disables keys (`enable_keys`, `disable_keys`) and user codes (`enable_users`, `disable_users`), lists of numbers; `remote_disarm: allow` or `forbid` (leave it out to keep it). Optional response: the enables read back. |
+| `elkron_it500web.enable_technician` | Enables the technician code, until the next code or key (see below). |
 | `elkron_it500web.get_contacts` | Returns the email addresses and phone numbers the panel notifies, each with `kind` (`email`, `voice`, `sms`), `number`, `address`, `events` (in the module's language) and `sectors`. |
 | `elkron_it500web.edit_contact` | Changes the `address` of the contact given by `kind` and `number`. Its events and sectors stay as they are. Optional response: the contact read back. |
 | `elkron_it500web.delete_contact` | Deletes the contact given by `kind`, `number` and its current `address`. See below. |
@@ -354,7 +355,7 @@ What each enable does, according to the panel's user manual and to tests on a re
 
 - **Keys and user codes.** A disabled key stops working on the readers, a disabled user code stops working on the keypads, until enabled again: disabling suspends, it does not delete. User 1 is the Master and is always enabled, so the list starts at 2. Unused user slots are listed too, disabled and unnamed.
 - **Remote disarm** allows disarming from a distance, for example from the telephone voice menu of the GSM module. On the tested panel the Elkron app and the web page disarm with the code either way.
-- **Technician.** Lets the technician code into the keypad menu, for maintenance. The panel revokes it by itself as soon as any user code or key is used, **a code sent by Home Assistant included**: reading the enables afterwards ends it, so it is never listed.
+- **Technician** (`enable_technician`). Lets the technician code into the keypad menu, for maintenance. The panel revokes it by itself as soon as any user code or key is used, **a code sent by Home Assistant included**: reading the enables afterwards ends it, so it is never listed.
 - **Remote access** (installer remote maintenance) is listed by `get_enables` but cannot be changed here: switching it off on the tested panel changed how the Elkron app signs in, and did not stop it.
 
 Adding keys, users, contacts or schedules is not possible from the web page, so not from here either: that takes Hi-Connect.
